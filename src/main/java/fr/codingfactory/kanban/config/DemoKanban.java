@@ -2,9 +2,11 @@ package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
 import fr.codingfactory.kanban.model.Priorite;
+import fr.codingfactory.kanban.model.Projet;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.service.ProjetService;
 import fr.codingfactory.kanban.service.Statistiques;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
@@ -22,10 +24,13 @@ public class DemoKanban implements CommandLineRunner {
 
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
+    private final ProjetService projetService;
 
-    public DemoKanban(TacheService tacheService, UtilisateurService utilisateurService) {
+    public DemoKanban(TacheService tacheService, UtilisateurService utilisateurService,
+                      ProjetService projetService) {
         this.tacheService = tacheService;
         this.utilisateurService = utilisateurService;
+        this.projetService = projetService;
     }
 
     @Override
@@ -60,6 +65,7 @@ public class DemoKanban implements CommandLineRunner {
         System.out.println(stats.resumeParUtilisateur());
 
         demoRecherche();
+        demoProjets();
         System.out.println();
     }
 
@@ -110,6 +116,44 @@ public class DemoKanban implements CommandLineRunner {
             tacheService.assigneesA(999L);
         } catch (KanbanException e) {
             System.out.println("Refusé : " + e.getMessage());
+        }
+    }
+
+    /** US-5 : tâches rangées en projets, suppression en cascade. */
+    private void demoProjets() {
+        if (projetService.compter() == 0) {
+            creerProjetsDeDemo();
+        }
+
+        for (Projet p : projetService.lister()) {
+            System.out.println("\n--- " + p + " ---");
+            projetService.taches(p.getId()).forEach(System.out::println);
+        }
+
+        System.out.println("\n--- Supprimer un projet supprime ses tâches ---");
+        Projet temporaire = projetService.creer("Projet temporaire");
+        Tache brouillon = tacheService.creer("Tâche de brouillon", null, Priorite.BASSE, null);
+        projetService.ajouterTache(temporaire.getId(), brouillon.getId());
+        System.out.println("Avant suppression : " + tacheService.compter() + " tâche(s)");
+        projetService.supprimer(temporaire.getId());
+        System.out.println("Après suppression : " + tacheService.compter() + " tâche(s)");
+
+        System.out.println("\n--- Un projet inconnu ---");
+        try {
+            projetService.taches(999L);
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+    }
+
+    /** Range les tâches de démonstration dans deux projets (une seule fois). */
+    private void creerProjetsDeDemo() {
+        System.out.println("Aucun projet : création des projets de démonstration");
+        Projet site = projetService.creer("Site vitrine");
+        Projet back = projetService.creer("Back-end");
+        for (Tache t : tacheService.lister()) {
+            Projet cible = t.getEtiquettes().contains("back") ? back : site;
+            projetService.ajouterTache(cible.getId(), t.getId());
         }
     }
 

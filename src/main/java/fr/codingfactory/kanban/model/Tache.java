@@ -66,6 +66,11 @@ public class Tache implements Comparable<Tache> {
     @JoinColumn(name = "assigne_id")
     private Utilisateur assigne;         // peut être null
 
+    /** Côté propriétaire de la relation Projet ↔ Tache : porte la colonne projet_id. */
+    @ManyToOne
+    @JoinColumn(name = "projet_id")
+    private Projet projet;               // peut être null
+
     /** Hibernate remplace ce HashSet par sa propre collection au chargement. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "tache_etiquettes", joinColumns = @JoinColumn(name = "tache_id"))
@@ -163,6 +168,7 @@ public class Tache implements Comparable<Tache> {
     public void setDescription(String description) { this.description = description; }
     public void setPriorite(Priorite priorite) { this.priorite = priorite; }
     public void setEcheance(LocalDate echeance) { this.echeance = echeance; }
+    public void setProjet(Projet projet) { this.projet = projet; }
 
     // ---------- equals / hashCode / compareTo / toString ----------
 

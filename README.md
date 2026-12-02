@@ -44,9 +44,9 @@ Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
 ## Organisation du code
 
     config/       DemoKanban (scénario de démonstration, exécuté au démarrage)
-    service/      TacheService, UtilisateurService (règles métier), Statistiques (streams)
-    repository/   TacheRepository, UtilisateurRepository (interfaces Spring Data JPA)
-    model/        Tache, Utilisateur (entités), Statut, Priorite (enums)
+    service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
+    repository/   TacheRepository, UtilisateurRepository, ProjetRepository (interfaces Spring Data JPA)
+    model/        Tache, Utilisateur, Projet (entités), Statut, Priorite (enums)
     exception/    exceptions métier (KanbanException et ses sous-classes)
 
 Seuls les services utilisent les repositories ; les règles métier restent dans
@@ -59,14 +59,17 @@ UTILISATEUR                 TACHE                          TACHE_ETIQUETTES
 -----------                 -----                          ----------------
 id (PK)        <──┐         id (PK)              <──────── tache_id (FK)
 nom                └─────── assigne_id (FK, null)          etiquette
-email (unique)              titre (100)
-                            description (1000)
-                            statut   (texte, enum)
-                            priorite (texte, enum)
-                            echeance (date, null)
+email (unique)        ┌──── projet_id  (FK, null)
+                      │     titre (100)
+PROJET                │     description (1000)
+------                │     statut   (texte, enum)
+id (PK)        <──────┘     priorite (texte, enum)
+nom (100)                   echeance (date, null)
 ```
 
 - `Tache.assigne` : `@ManyToOne` vers `Utilisateur` → colonne `assigne_id`.
+- `Tache.projet` : `@ManyToOne` vers `Projet` → colonne `projet_id`. C'est le côté
+  propriétaire ; `Projet.taches` est le côté inverse (`@OneToMany(mappedBy = "projet")`).
 - `Tache.etiquettes` : `@ElementCollection` → table `tache_etiquettes`.
 - Enums stockés en texte (`EnumType.STRING`), ids générés par la base (`IDENTITY`).
 
@@ -78,7 +81,7 @@ email (unique)              titre (100)
 | US-2 | Gérer les tâches                        | Must     | Terminée |
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
-| US-5 | Organiser les tâches en projets         | Must     | À faire  |
+| US-5 | Organiser les tâches en projets         | Must     | Terminée |
 
 ## Choix de conception
 
@@ -101,6 +104,12 @@ email (unique)              titre (100)
   sorte plusieurs fois. Le service transforme les chaînes vides en `null` et
   met l'étiquette en minuscules ; le mot du titre est comparé en minuscules
   dans la requête.
+- **Projets et cascade** : `Projet.taches` porte `cascade = ALL` et
+  `orphanRemoval = true`, donc supprimer un projet supprime ses tâches (et
+  leurs étiquettes). Les tâches d'un projet se lisent avec
+  `TacheRepository.findByProjetId` et non `projet.getTaches()` : cette liste est
+  chargée tardivement (LAZY) et sa lecture échouerait hors d'une transaction.
+  `Projet` n'expose donc pas de getter pour elle.
 - **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
   `findByTitreContainingIgnoreCase`, `countByStatut`,
   `UtilisateurRepository.findByEmailIgnoreCase`.
