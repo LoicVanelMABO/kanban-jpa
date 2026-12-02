@@ -75,6 +75,27 @@ public class TacheService {
         return tacheRepository.save(t);
     }
 
+    /**
+     * Modifie les informations d'une tâche.
+     */
+    public Tache modifier(Long id, String titre, String description,
+                          Priorite priorite, LocalDate echeance) {
+        Tache t = trouver(id);
+        if (titre != null) {
+            t.setTitre(titre);
+        }
+        if (description != null) {
+            t.setDescription(description);
+        }
+        if (priorite != null) {
+            t.setPriorite(priorite);
+        }
+        if (echeance != null) {
+            t.setEcheance(echeance);
+        }
+        return tacheRepository.save(t);
+    }
+
     /** Peut lever TransitionInvalideException (règle du jour 1). Le save envoie l'UPDATE. */
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
@@ -89,6 +110,7 @@ public class TacheService {
         return tacheRepository.save(t);
     }
 
+    /** Lève TacheIntrouvableException si la tâche n'existe pas. */
     public void supprimer(Long id) {
         if (!tacheRepository.existsById(id)) {
             throw new TacheIntrouvableException(id);
