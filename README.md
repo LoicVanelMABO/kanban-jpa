@@ -1,17 +1,95 @@
-# kanban-jpa — projet de départ du TP 2 (persistance JPA)
+# KanbanBoard — persistance JPA
 
-Spring Boot 4.1 / Java 17. Ce projet contient le code du jour 1 (model,
-repository, exception, Statistiques), organisé en couches Spring :
+Application console Spring Boot 4.1 / Java 17 de gestion de tâches Kanban
+(« À faire », « En cours », « En revue », « Terminée »). Les données sont
+enregistrées dans une base **H2 en fichier** avec **Spring Data JPA** : elles
+survivent à l'arrêt du programme.
 
-    config/       KanbanConfig (beans des repositories en mémoire), DemoKanban (scénario)
-    service/      TacheService, UtilisateurService, Statistiques
-    repository/   Repository<T,ID>, InMemoryRepository, Identifiable   ← à remplacer par JPA
-    model/        Tache, Utilisateur, Projet, Statut, Priorite
-    exception/    exceptions métier
+Projet Coding Factory · Programmation avancée Java.
+
+## Équipe et rôles
+
+| Rôle | Mardi | Mercredi | Jeudi | Vendredi |
+|------|-------|----------|-------|----------|
+| PO   |       |          |       |          |
+| SM   |       |          |       |          |
+
+Tableau d'équipe : _lien GitHub Projects ou capture à ajouter_
 
 ## Lancer
-    mvn spring-boot:run      (ou ▶ sur KanbanApplication dans IntelliJ)
 
-Le scénario de DemoKanban s'affiche dans la console. Les données sont EN MÉMOIRE :
-à chaque lancement, on repart de zéro (« Au démarrage : 0 tâche(s) »).
-Objectif du TP 2 : qu'au deuxième lancement, les tâches soient toujours là.
+    mvn spring-boot:run      (ou ▶ sur KanbanApplication dans l'IDE)
+
+Le scénario de `DemoKanban` s'affiche dans la console. Au premier lancement, la
+base est vide et les données de démonstration sont créées ; aux lancements
+suivants, elles sont relues depuis la base :
+
+    === Au démarrage : 3 tâche(s) enregistrée(s) ===
+
+Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
+
+## Console H2
+
+Pendant que l'application tourne : <http://localhost:8080/h2-console>
+
+| Champ     | Valeur                       |
+|-----------|------------------------------|
+| JDBC URL  | `jdbc:h2:file:./data/kanban` |
+| User Name | `sa`                         |
+| Password  | _(vide)_                     |
+
+Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
+`SELECT * FROM UTILISATEUR`.
+
+## Organisation du code
+
+    config/       DemoKanban (scénario de démonstration, exécuté au démarrage)
+    service/      TacheService, UtilisateurService (règles métier), Statistiques (streams)
+    repository/   TacheRepository, UtilisateurRepository (interfaces Spring Data JPA)
+    model/        Tache, Utilisateur (entités), Statut, Priorite (enums)
+    exception/    exceptions métier (KanbanException et ses sous-classes)
+
+Seuls les services utilisent les repositories ; les règles métier restent dans
+les entités et les services.
+
+## Schéma des tables
+
+```
+UTILISATEUR                 TACHE                          TACHE_ETIQUETTES
+-----------                 -----                          ----------------
+id (PK)        <──┐         id (PK)              <──────── tache_id (FK)
+nom                └─────── assigne_id (FK, null)          etiquette
+email (unique)              titre (100)
+                            description (1000)
+                            statut   (texte, enum)
+                            priorite (texte, enum)
+                            echeance (date, null)
+```
+
+- `Tache.assigne` : `@ManyToOne` vers `Utilisateur` → colonne `assigne_id`.
+- `Tache.etiquettes` : `@ElementCollection` → table `tache_etiquettes`.
+- Enums stockés en texte (`EnumType.STRING`), ids générés par la base (`IDENTITY`).
+
+## User stories
+
+| ID   | Story                                   | Priorité | État     |
+|------|-----------------------------------------|----------|----------|
+| US-1 | Données conservées à l'arrêt            | Must     | Terminée |
+| US-2 | Gérer les tâches                        | Must     | À faire  |
+| US-3 | Gérer les utilisateurs                  | Must     | À faire  |
+| US-4 | Rechercher des tâches                   | Must     | À faire  |
+| US-5 | Organiser les tâches en projets         | Must     | À faire  |
+
+## Choix de conception
+
+- **equals / hashCode des entités** : égalité sur l'id seulement s'il n'est pas
+  null, et `hashCode` constant, pour qu'une entité reste retrouvable dans un
+  `Set` avant et après l'attribution de son id par la base.
+- **Étiquettes chargées en EAGER** : elles sont lues avec la tâche, ce qui évite
+  une `LazyInitializationException` hors d'une requête au repository.
+- **`save` après chaque modification** dans les services : sans lui, le
+  changement reste dans l'objet Java et n'arrive jamais en base.
+
+## Non fait et pourquoi
+
+_À compléter en fin de projet._

@@ -5,9 +5,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
  * Point d'entrée. @SpringBootApplication active :
- *  - la configuration automatique (Tomcat, Jackson, validation...),
+ *  - la configuration automatique (base H2, JPA, Tomcat pour la console H2),
  *  - le scan des composants dans ce package et ses sous-packages
- *    (@RestController, @Service, @Configuration...).
+ *    (@Service, @Component, repositories Spring Data...).
  */
 @SpringBootApplication
 public class KanbanApplication {
