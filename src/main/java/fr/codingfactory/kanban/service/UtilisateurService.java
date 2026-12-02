@@ -8,6 +8,7 @@ import fr.codingfactory.kanban.repository.UtilisateurRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Logique métier des utilisateurs.
@@ -35,6 +36,10 @@ public class UtilisateurService {
 
     public Utilisateur trouver(Long id) {
         return utilisateurRepository.findById(id).orElseThrow(() -> new UtilisateurIntrouvableException(id));
+    }
+
+    public Optional<Utilisateur> trouverParEmail(String email) {
+        return utilisateurRepository.findByEmailIgnoreCase(email);
     }
 
     public long compter() {
