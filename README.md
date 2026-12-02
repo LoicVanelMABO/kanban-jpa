@@ -75,7 +75,7 @@ email (unique)              titre (100)
 | ID   | Story                                   | Priorité | État     |
 |------|-----------------------------------------|----------|----------|
 | US-1 | Données conservées à l'arrêt            | Must     | Terminée |
-| US-2 | Gérer les tâches                        | Must     | À faire  |
+| US-2 | Gérer les tâches                        | Must     | Terminée |
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | À faire  |
@@ -89,6 +89,11 @@ email (unique)              titre (100)
   une `LazyInitializationException` hors d'une requête au repository.
 - **`save` après chaque modification** dans les services : sans lui, le
   changement reste dans l'objet Java et n'arrive jamais en base.
+- **Modifier une tâche** (`TacheService.modifier`) : un paramètre `null` laisse le
+  champ inchangé, et les contrôles restent dans l'entité (titre obligatoire,
+  règles de transition dans `changerStatut`). Une tâche ou un utilisateur
+  inconnu lève une exception métier (`TacheIntrouvableException`,
+  `UtilisateurIntrouvableException`).
 - **Recherche multicritère en une seule requête JPQL** (`TacheRepository.rechercher`) :
   chaque critère s'écrit `(:critere is null or …)`, donc un critère `null` est
   ignoré et les critères se combinent. `left join` garde les tâches sans

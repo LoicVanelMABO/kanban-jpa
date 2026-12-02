@@ -51,6 +51,8 @@ public class DemoKanban implements CommandLineRunner {
             System.out.println("Refusé : " + e.getMessage());
         }
 
+        demoGestion();
+
         System.out.println("\n--- Statistiques ---");
         Statistiques stats = tacheService.statistiques();
         System.out.println("Par statut      : " + stats.nombreParStatutComplet());
@@ -59,6 +61,28 @@ public class DemoKanban implements CommandLineRunner {
 
         demoRecherche();
         System.out.println();
+    }
+
+    /** US-2 : modifier, supprimer, et refuser une tâche inconnue. */
+    private void demoGestion() {
+        System.out.println("\n--- Modifier une tâche (conservé au prochain lancement) ---");
+        tacheService.rechercher(null, null, null, "README", null).stream().findFirst()
+                .ifPresent(t -> System.out.println(tacheService.modifier(t.getId(), null,
+                        "Lancer, console H2, schéma des tables", Priorite.MOYENNE,
+                        LocalDate.now().plusDays(3))));
+
+        System.out.println("\n--- Créer puis supprimer une tâche ---");
+        Tache brouillon = tacheService.creer("Tâche à supprimer", null, Priorite.BASSE, null);
+        System.out.println("Créée     : " + brouillon + " -> " + tacheService.compter() + " tâche(s)");
+        tacheService.supprimer(brouillon.getId());
+        System.out.println("Supprimée : " + tacheService.compter() + " tâche(s)");
+
+        System.out.println("\n--- Une tâche inconnue ---");
+        try {
+            tacheService.supprimer(999L);
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
     }
 
     /** US-4 : requêtes dérivées et recherche multicritère en JPQL. */
