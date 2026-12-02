@@ -56,7 +56,37 @@ public class DemoKanban implements CommandLineRunner {
         System.out.println("Par statut      : " + stats.nombreParStatutComplet());
         System.out.println("Avancement      : " + Math.round(stats.tauxAvancement()) + " %");
         System.out.println(stats.resumeParUtilisateur());
+
+        demoRecherche();
         System.out.println();
+    }
+
+    /** US-4 : requêtes dérivées et recherche multicritère en JPQL. */
+    private void demoRecherche() {
+        System.out.println("\n--- Recherche : priorité CRITIQUE et mot « base » ---");
+        tacheService.rechercher(null, Priorite.CRITIQUE, null, "base", null)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Recherche : étiquette « UX » (insensible à la casse) ---");
+        tacheService.rechercher(null, null, null, null, "UX")
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Recherche : statut A_FAIRE, sans autre critère ---");
+        tacheService.rechercher(Statut.A_FAIRE, null, null, "", null)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Tâches d'Alice ---");
+        utilisateurService.trouverParEmail("alice@kanban.fr")
+                .ifPresentOrElse(
+                        alice -> tacheService.assigneesA(alice.getId()).forEach(System.out::println),
+                        () -> System.out.println("Alice n'a pas été trouvée."));
+
+        System.out.println("\n--- Tâches d'un utilisateur inconnu ---");
+        try {
+            tacheService.assigneesA(999L);
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
     }
 
     private void creerDonneesDeDemo() {

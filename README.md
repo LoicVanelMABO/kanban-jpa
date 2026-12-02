@@ -77,7 +77,7 @@ email (unique)              titre (100)
 | US-1 | Données conservées à l'arrêt            | Must     | Terminée |
 | US-2 | Gérer les tâches                        | Must     | À faire  |
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
-| US-4 | Rechercher des tâches                   | Must     | À faire  |
+| US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | À faire  |
 
 ## Choix de conception
@@ -89,6 +89,16 @@ email (unique)              titre (100)
   une `LazyInitializationException` hors d'une requête au repository.
 - **`save` après chaque modification** dans les services : sans lui, le
   changement reste dans l'objet Java et n'arrive jamais en base.
+- **Recherche multicritère en une seule requête JPQL** (`TacheRepository.rechercher`) :
+  chaque critère s'écrit `(:critere is null or …)`, donc un critère `null` est
+  ignoré et les critères se combinent. `left join` garde les tâches sans
+  assigné ni étiquette ; `distinct` évite qu'une tâche à plusieurs étiquettes
+  sorte plusieurs fois. Le service transforme les chaînes vides en `null` et
+  met l'étiquette en minuscules ; le mot du titre est comparé en minuscules
+  dans la requête.
+- **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
+  `findByTitreContainingIgnoreCase`, `countByStatut`,
+  `UtilisateurRepository.findByEmailIgnoreCase`.
 
 ## Non fait et pourquoi
 

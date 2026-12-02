@@ -6,11 +6,11 @@ import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.TacheRepository;
-
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Logique métier des tâches : c'est la seule classe qui manipule le repository.
@@ -20,11 +20,11 @@ import java.util.List;
 public class TacheService {
 
     private final TacheRepository tacheRepository;
-    private final UtilisateurService utilisateurs;
+    private final UtilisateurService utilisateurService;
 
-    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurs) {
+    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService) {
         this.tacheRepository = tacheRepository;
-        this.utilisateurs = utilisateurs;
+        this.utilisateurService = utilisateurService;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -38,6 +38,32 @@ public class TacheService {
 
     public Tache trouver(Long id) {
         return tacheRepository.findById(id).orElseThrow(() -> new TacheIntrouvableException(id));
+    }
+
+    /**
+     * Recherche multicritère (US-4) : chaque critère est facultatif (null = ignoré)
+     * et les critères se combinent. Une chaîne vide compte comme absente ;
+     * l'étiquette est mise en minuscules, comme à l'enregistrement.
+     */
+    public List<Tache> rechercher(Statut statut, Priorite priorite, Long assigneId,
+                                  String mot, String etiquette) {
+        String motNormalise = videEnNull(mot);
+        String etiquetteNormalisee = videEnNull(etiquette);
+        if (etiquetteNormalisee != null) {
+            etiquetteNormalisee = etiquetteNormalisee.toLowerCase(Locale.ROOT);
+        }
+        return tacheRepository.rechercher(statut, priorite, assigneId, motNormalise, etiquetteNormalisee)
+                .stream().sorted().toList();
+    }
+
+    /** Tâches assignées à un utilisateur ; lève UtilisateurIntrouvableException s'il n'existe pas. */
+    public List<Tache> assigneesA(Long utilisateurId) {
+        utilisateurService.trouver(utilisateurId);
+        return tacheRepository.findByAssigneId(utilisateurId).stream().sorted().toList();
+    }
+
+    private static String videEnNull(String texte) {
+        return texte == null || texte.isBlank() ? null : texte.trim();
     }
 
     public Tache creer(String titre, String description, Priorite priorite, LocalDate echeance,
@@ -58,7 +84,7 @@ public class TacheService {
 
     public Tache assigner(Long id, Long utilisateurId) {
         Tache t = trouver(id);
-        Utilisateur u = utilisateurs.trouver(utilisateurId);
+        Utilisateur u = utilisateurService.trouver(utilisateurId);
         t.assigner(u);
         return tacheRepository.save(t);
     }
