@@ -1,5 +1,6 @@
 package fr.codingfactory.kanban.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
+import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 
 public interface TacheRepository extends JpaRepository<Tache, Long> {
 
@@ -21,6 +23,20 @@ public interface TacheRepository extends JpaRepository<Tache, Long> {
     long countByStatut(Statut statut);
 
     List<Tache> findByProjetId(Long projetId);
+
+    @Query("""
+        select new fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur(
+            u.id, u.nom, count(t.id),
+            count(case when t.echeance < :aujourdhui then t.id else null end))
+        from Tache t
+          join t.assigne u
+        where t.statut <> :terminee
+        group by u.id, u.nom
+        order by u.nom, u.id
+        """)
+    List<StatistiqueUtilisateur> statistiquesParUtilisateur(
+            @Param("aujourdhui") LocalDate aujourdhui,
+            @Param("terminee") Statut terminee);
 
     @Query("""
         select distinct t from Tache t

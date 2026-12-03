@@ -1,5 +1,6 @@
 package fr.codingfactory.kanban.service;
 
+import fr.codingfactory.kanban.exception.AccesStatistiquesException;
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
 import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Commentaire;
@@ -10,6 +11,7 @@ import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
+import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -218,6 +220,15 @@ public class TacheService {
 
     public long compter() {
         return tacheRepository.count();
+    }
+
+    /** Statistiques agrégées en base, réservées au chef de projet et à l'administrateur. */
+    public List<StatistiqueUtilisateur> statistiquesParUtilisateur(Utilisateur demandeur) {
+        if (demandeur == null
+                || (!demandeur.estAdministrateur() && !demandeur.estChefDeProjet())) {
+            throw new AccesStatistiquesException();
+        }
+        return tacheRepository.statistiquesParUtilisateur(LocalDate.now(), Statut.TERMINEE);
     }
 
     /** Les statistiques du jour 1, calculées avec des streams. */

@@ -95,9 +95,12 @@ Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
   invalide affiche un message, et le menu continue.
 - Les choix 1 à 6 sont ouverts à tous, sans connexion. Le choix **7** connecte
   par email (**Entrée** annule) ou déconnecte. Un administrateur voit en plus la
-  section Administration (US-3) : lister les utilisateurs et en créer.
-  `UtilisateurService` vérifie aussi le rôle : taper 8 ou 9 sans être
-  administrateur est refusé.
+  section Administration (US-3) : lister les utilisateurs, créer un membre ou
+  un chef de projet. `UtilisateurService` vérifie le rôle : taper 8, 9 ou 10
+  sans être administrateur est refusé.
+- Un chef de projet connecté (ainsi qu'un administrateur) voit l'option **11**
+  dans la section Pilotage : les tâches actives assignées et leur nombre de
+  tâches en retard, regroupés par personne directement en JPQL.
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
   ou modifié est retrouvé au lancement suivant.
 - Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du

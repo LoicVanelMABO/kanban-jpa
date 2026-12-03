@@ -6,6 +6,7 @@ import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
 import org.springframework.boot.CommandLineRunner;
@@ -74,9 +75,11 @@ public class MenuConsole implements CommandLineRunner {
                     case "5" -> historique(lireId("Numéro de la tâche : "));
                     case "6" -> listerPagine();
                     case "7" -> connecterOuDeconnecter();
-                    // Le service refuse aussi 8 et 9 à un non-administrateur
+                    // Les services refusent les options réservées aux rôles concernés
                     case "8" -> listerUtilisateurs();
                     case "9" -> creerUtilisateur();
+                    case "10" -> creerChefDeProjet();
+                    case "11" -> afficherStatistiques();
                     case "0" -> { return; }
                     default -> System.out.println("Choix inconnu : tapez un numéro du menu.");
                 }
@@ -89,7 +92,7 @@ public class MenuConsole implements CommandLineRunner {
         }
     }
 
-    /** Le menu de base, plus la section Administration pour un administrateur connecté. */
+    /** Le menu de base, plus les options réservées aux rôles concernés. */
     private String texteMenu() {
         StringBuilder menu = new StringBuilder("\n===== Menu Kanban");
         if (utilisateurCourant != null) {
@@ -111,6 +114,14 @@ public class MenuConsole implements CommandLineRunner {
                     --- Administration ---
                     8. Lister les utilisateurs
                     9. Créer un utilisateur
+                    10. Créer un chef de projet
+                    """);
+        }
+        if (utilisateurCourant != null
+                && (utilisateurCourant.estAdministrateur() || utilisateurCourant.estChefDeProjet())) {
+            menu.append("""
+                    --- Pilotage ---
+                    11. Statistiques de charge et tâches en retard
                     """);
         }
         return menu.append("0. Quitter").toString();
@@ -265,6 +276,26 @@ public class MenuConsole implements CommandLineRunner {
         String nom = lire("Nom : ");
         String email = lire("Email : ");
         System.out.println("Créé : " + utilisateurService.creer(utilisateurCourant, nom, email));
+    }
+
+    private void creerChefDeProjet() {
+        String nom = lire("Nom : ");
+        String email = lire("Email : ");
+        System.out.println("Créé : "
+                + utilisateurService.creerChefDeProjet(utilisateurCourant, nom, email));
+    }
+
+    private void afficherStatistiques() {
+        List<StatistiqueUtilisateur> statistiques =
+                tacheService.statistiquesParUtilisateur(utilisateurCourant);
+        if (statistiques.isEmpty()) {
+            System.out.println("Aucune tâche en cours assignée.");
+            return;
+        }
+        statistiques.forEach(statistique -> System.out.println(
+                "#" + statistique.utilisateurId() + " " + statistique.nom()
+                        + " : " + statistique.charge() + " tâche(s), "
+                        + statistique.tachesEnRetard() + " en retard"));
     }
 
     private void quitter() {

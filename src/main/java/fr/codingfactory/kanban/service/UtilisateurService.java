@@ -40,6 +40,12 @@ public class UtilisateurService {
         return creerUtilisateur(nom, email, Role.MEMBRE);
     }
 
+    /** Crée un chef de projet ; l'opération est réservée à un administrateur. */
+    public Utilisateur creerChefDeProjet(Utilisateur administrateur, String nom, String email) {
+        verifierAdministrateur(administrateur);
+        return creerUtilisateur(nom, email, Role.CHEF_DE_PROJET);
+    }
+
     public Utilisateur creerPremierAdministrateur(String nom, String email) {
         if (utilisateurRepository.count() != 0) {
             throw new IllegalStateException("Un administrateur ne peut être créé que sur une base vide");
