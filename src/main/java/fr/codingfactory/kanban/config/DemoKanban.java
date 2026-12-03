@@ -27,6 +27,8 @@ import java.util.List;
 @Order(1)
 public class DemoKanban implements CommandLineRunner {
 
+    private static final String CHAMP_TRI_TITRE = "titre";
+
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
     private final ProjetService projetService;
@@ -202,11 +204,11 @@ public class DemoKanban implements CommandLineRunner {
         System.out.println("\n=== US-11 : Tri et pagination ===");
 
         System.out.println("\n--- Tri par titre ASC ---");
-        tacheService.listerTrie("titre", Sort.Direction.ASC)
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.ASC)
                 .forEach(System.out::println);
 
         System.out.println("\n--- Tri par titre DESC ---");
-        tacheService.listerTrie("titre", Sort.Direction.DESC)
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.DESC)
                 .forEach(System.out::println);
 
         System.out.println("\n--- Pagination : 2 tâches par page ---");
@@ -222,7 +224,7 @@ public class DemoKanban implements CommandLineRunner {
         for (int i = 0; i < page.getTotalPages(); i++) {
 
             Page<Tache> resultat = tacheService.listerPagine(
-                    i, 2, "titre", Sort.Direction.ASC);
+                    i, 2, CHAMP_TRI_TITRE, Sort.Direction.ASC);
 
             System.out.println("\nPage " + (i + 1)
                     + "/" + resultat.getTotalPages());
