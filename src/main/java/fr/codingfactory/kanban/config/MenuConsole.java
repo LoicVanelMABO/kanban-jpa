@@ -28,6 +28,8 @@ import java.util.Scanner;
  * Menu console (US-7), lancé après le scénario de démonstration.
  * Il ne passe que par les services. Une erreur métier ou une saisie invalide
  * affiche un message et le menu continue : seul « Quitter » arrête le programme.
+ * La connexion est facultative (choix 7) : un administrateur connecté voit en plus
+ * la section Administration (US-3).
  */
 @Component
 @Order(2)
@@ -52,44 +54,16 @@ public class MenuConsole implements CommandLineRunner {
     public void run(String... args) {
         scanner = new Scanner(System.in);
         try {
-            if (authentifierAdministrateur()) {
-                boucle();
-            } else {
-                System.out.println("Accès refusé : aucune session administrateur.");
-            }
+            boucle();
         } catch (FinDeSaisie e) {
             System.out.println();
         }
         quitter();
     }
 
-    private boolean authentifierAdministrateur() {
-        while (true) {
-            String email = lire("Email administrateur : ");
-            Utilisateur utilisateur = utilisateurService.trouverParEmail(email).orElse(null);
-            if (utilisateur != null && utilisateur.estAdministrateur()) {
-                utilisateurCourant = utilisateur;
-                System.out.println("Connecté : " + utilisateur);
-                return true;
-            }
-            System.out.println("Accès refusé : cet utilisateur n'est pas administrateur.");
-        }
-    }
-
     private void boucle() {
         while (true) {
-            System.out.println("""
-
-                    ===== Menu Kanban =====
-                    1. Lister les tâches
-                    2. Créer une tâche
-                    3. Changer le statut d'une tâche
-                    4. Rechercher des tâches
-                    5. Historique d'une tâche
-                    6. Trier et paginer les tâches
-                    7. Lister les utilisateurs
-                    8. Créer un utilisateur
-                    0. Quitter""");
+            System.out.println(texteMenu());
             String choix = lire("Votre choix : ");
             try {
                 switch (choix) {
@@ -99,10 +73,12 @@ public class MenuConsole implements CommandLineRunner {
                     case "4" -> rechercher();
                     case "5" -> historique(lireId("Numéro de la tâche : "));
                     case "6" -> listerPagine();
-                    case "7" -> listerUtilisateurs();
-                    case "8" -> creerUtilisateur();
+                    case "7" -> connecterOuDeconnecter();
+                    // Le service refuse aussi 8 et 9 à un non-administrateur
+                    case "8" -> listerUtilisateurs();
+                    case "9" -> creerUtilisateur();
                     case "0" -> { return; }
-                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 8.");
+                    default -> System.out.println("Choix inconnu : tapez un numéro du menu.");
                 }
             } catch (KanbanException e) {
                 System.out.println("Refusé : " + e.getMessage());
@@ -111,6 +87,33 @@ public class MenuConsole implements CommandLineRunner {
                 System.out.println("Saisie refusée : " + e.getMessage());
             }
         }
+    }
+
+    /** Le menu de base, plus la section Administration pour un administrateur connecté. */
+    private String texteMenu() {
+        StringBuilder menu = new StringBuilder("\n===== Menu Kanban");
+        if (utilisateurCourant != null) {
+            menu.append(" — ").append(utilisateurCourant.getNom())
+                    .append(" (").append(utilisateurCourant.getRole()).append(")");
+        }
+        menu.append("""
+                 =====
+                1. Lister les tâches
+                2. Créer une tâche
+                3. Changer le statut d'une tâche
+                4. Rechercher des tâches
+                5. Historique d'une tâche
+                6. Trier et paginer les tâches
+                """);
+        menu.append(utilisateurCourant == null ? "7. Se connecter\n" : "7. Se déconnecter\n");
+        if (utilisateurCourant != null && utilisateurCourant.estAdministrateur()) {
+            menu.append("""
+                    --- Administration ---
+                    8. Lister les utilisateurs
+                    9. Créer un utilisateur
+                    """);
+        }
+        return menu.append("0. Quitter").toString();
     }
 
     // ---------- Actions ----------
@@ -228,13 +231,33 @@ public class MenuConsole implements CommandLineRunner {
         afficher(tacheService.rechercher(statut, priorite, null, mot, etiquette));
     }
 
+    /** Connexion par email (pas de mot de passe : c'est une identification). Entrée annule. */
+    private void connecterOuDeconnecter() {
+        if (utilisateurCourant != null) {
+            System.out.println("Déconnecté : " + utilisateurCourant);
+            utilisateurCourant = null;
+            return;
+        }
+        String email = lireFacultatif("Email (Entrée pour annuler) : ");
+        if (email == null) {
+            return;
+        }
+        utilisateurService.trouverParEmail(email).ifPresentOrElse(
+                utilisateur -> {
+                    utilisateurCourant = utilisateur;
+                    System.out.println("Connecté : " + utilisateur + " (" + utilisateur.getRole() + ")");
+                },
+                () -> System.out.println("Utilisateur inconnu : " + email));
+    }
+
     private void listerUtilisateurs() {
         List<Utilisateur> utilisateurs = utilisateurService.lister(utilisateurCourant);
         if (utilisateurs.isEmpty()) {
             System.out.println("Aucun utilisateur.");
         } else {
             utilisateurs.forEach(utilisateur ->
-                    System.out.println("#" + utilisateur.getId() + " " + utilisateur));
+                    System.out.println("#" + utilisateur.getId() + " " + utilisateur
+                            + " (" + utilisateur.getRole() + ")"));
         }
     }
 

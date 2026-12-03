@@ -8,6 +8,7 @@ import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.UtilisateurRepository;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -15,7 +16,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Logique métier des utilisateurs.
+ * Logique métier des utilisateurs (US-3). Lister et créer sont réservés à un
+ * administrateur : la règle est vérifiée ici, quel que soit l'appelant.
  */
 @Service
 public class UtilisateurService {
@@ -26,11 +28,13 @@ public class UtilisateurService {
         this.utilisateurRepository = utilisateurRepository;
     }
 
+    /** Tous les utilisateurs, par id ; lève AccesAdministrateurException si l'appelant n'est pas admin. */
     public List<Utilisateur> lister(Utilisateur administrateur) {
         verifierAdministrateur(administrateur);
-        return utilisateurRepository.findAll();
+        return utilisateurRepository.findAll(Sort.by("id"));
     }
 
+    /** Crée un MEMBRE ; lève AccesAdministrateurException si l'appelant n'est pas admin. */
     public Utilisateur creer(Utilisateur administrateur, String nom, String email) {
         verifierAdministrateur(administrateur);
         return creerUtilisateur(nom, email, Role.MEMBRE);

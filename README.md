@@ -69,8 +69,19 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
     4. Rechercher des tâches
     5. Historique d'une tâche
     6. Trier et paginer les tâches
-    7. Lister les utilisateurs
-    8. Créer un utilisateur
+    7. Se connecter
+    0. Quitter
+
+Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
+
+    ===== Menu Kanban — Alice (ADMIN) =====
+    1. Lister les tâches
+    …
+    6. Trier et paginer les tâches
+    7. Se déconnecter
+    --- Administration ---
+    8. Lister les utilisateurs
+    9. Créer un utilisateur
     0. Quitter
 
 - Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
@@ -82,9 +93,11 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
   (ASC) ou décroissant (DESC).
 - Une erreur métier (transition interdite, tâche inconnue) ou une saisie
   invalide affiche un message, et le menu continue.
-- Avant le menu, une session administrateur est demandée par email. Alice est
-  l'administrateur de démonstration. Les actions 6 et 7 vérifient aussi le
-  rôle dans `UtilisateurService`; un membre ne peut pas les contourner.
+- Les choix 1 à 6 sont ouverts à tous, sans connexion. Le choix **7** connecte
+  par email (**Entrée** annule) ou déconnecte. Un administrateur voit en plus la
+  section Administration (US-3) : lister les utilisateurs et en créer.
+  `UtilisateurService` vérifie aussi le rôle : taper 8 ou 9 sans être
+  administrateur est refusé.
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
   ou modifié est retrouvé au lancement suivant.
 - Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
@@ -154,9 +167,9 @@ les entités et les services.
 UTILISATEUR                 TACHE                          TACHE_ETIQUETTES
 -----------                 -----                          ----------------
 id (PK)        <──┐         id (PK)              <──────── tache_id (FK)
-nom               └──────── assigne_id (FK, null)          etiquette
-email (unique)        ┌──── projet_id (FK, null)
-                      │     titre (100)
+nom (100)         └──────── assigne_id (FK, null)          etiquette
+email (254, unique)   ┌──── projet_id (FK, null)
+role (texte, enum)    │     titre (100)
 PROJET                │     description (1000)
 ------                │     statut (texte, enum)
 id (PK)        <──────┘     priorite (texte, enum)
@@ -282,6 +295,22 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   une page inexistante et le refus des paramètres invalides.
   Aucune nouvelle entité, table ou méthode de repository n'est nécessaire.
 
+- **Utilisateurs (US-3)** : nom obligatoire, email validé par une expression
+  régulière et enregistré en minuscules sans espaces. L'unicité est vérifiée
+  deux fois : par `existsByEmailIgnoreCase` (message clair) et par la contrainte
+  UNIQUE en base, qui protège même si deux créations ont lieu en même temps
+  (`DataIntegrityViolationException` traduite en `EmailDejaUtiliseException`).
+- **Rôle ADMIN / MEMBRE (US-3)** : lister et créer des utilisateurs sont réservés à
+  l'administrateur. La règle est vérifiée dans `UtilisateurService` (et pas
+  seulement par l'affichage du menu), qui lève `AccesAdministrateurException`.
+  La connexion se fait par email, sans mot de passe : c'est une identification,
+  pas une sécurité réelle. Elle est facultative pour ne pas bloquer le reste du
+  menu. Le premier administrateur (Alice) est créé par la démonstration, sur
+  une base vide uniquement.
+- **Ajout d'une colonne sur une base existante** : `@ColumnDefault("'MEMBRE'")`
+  sur `Utilisateur.role`. Hibernate (`ddl-auto=update`) génère alors
+  `add column role … default 'MEMBRE' not null` : les utilisateurs déjà en base
+  deviennent membres, sans erreur, sur H2 comme sur PostgreSQL.
 - **Deux bases, un seul code (US-12)** : `application-postgres.properties` ne
   remplace que l'URL, l'utilisateur et le mot de passe ; Spring Boot choisit le
   pilote d'après l'URL et Hibernate le dialecte d'après la base. Les entités
@@ -292,5 +321,11 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   (`spring-boot-docker-compose`) : il lancerait PostgreSQL même avec le profil H2.
 
 ## Non fait et pourquoi
+
+- **Rôles et droits complets (US-14, Could)** : un rôle « chef de projet » et les
+  actions réservées à chaque rôle. Les stories citent l'administrateur (US-3) et
+  le chef de projet (US-9) comme utilisateurs, sans demander de gestion de
+  droits ; seul le rôle administrateur de la US-3 est fait. Le menu par rôle est
+  prêt à recevoir d'autres sections.
 
 _À compléter en fin de projet._

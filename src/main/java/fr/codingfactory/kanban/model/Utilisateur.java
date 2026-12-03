@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -35,8 +36,13 @@ public class Utilisateur {
     @Column(nullable = false, unique = true, length = 254)
     private String email;
 
+    /**
+     * MEMBRE par défaut. @ColumnDefault donne aussi cette valeur aux lignes déjà
+     * en base quand Hibernate ajoute la colonne (sinon NOT NULL échouerait).
+     */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'MEMBRE'")
     @Column(nullable = false, length = 20)
     private Role role = Role.MEMBRE;
 
