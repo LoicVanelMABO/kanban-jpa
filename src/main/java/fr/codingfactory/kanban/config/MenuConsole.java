@@ -1,0 +1,222 @@
+package fr.codingfactory.kanban.config;
+
+import fr.codingfactory.kanban.exception.KanbanException;
+import fr.codingfactory.kanban.model.ChangementStatut;
+import fr.codingfactory.kanban.model.Priorite;
+import fr.codingfactory.kanban.model.Statut;
+import fr.codingfactory.kanban.model.Tache;
+import fr.codingfactory.kanban.service.TacheService;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Scanner;
+
+/**
+ * Menu console (US-7), lancé après le scénario de démonstration.
+ * Il ne passe que par les services. Une erreur métier ou une saisie invalide
+ * affiche un message et le menu continue : seul « Quitter » arrête le programme.
+ */
+@Component
+@Order(2)
+public class MenuConsole implements CommandLineRunner {
+
+    private static final DateTimeFormatter DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+
+    private final TacheService tacheService;
+    private final ConfigurableApplicationContext contexte;
+    private Scanner scanner;
+
+    public MenuConsole(TacheService tacheService, ConfigurableApplicationContext contexte) {
+        this.tacheService = tacheService;
+        this.contexte = contexte;
+    }
+
+    @Override
+    public void run(String... args) {
+        scanner = new Scanner(System.in);
+        try {
+            boucle();
+        } catch (FinDeSaisie e) {
+            System.out.println();
+        }
+        quitter();
+    }
+
+    private void boucle() {
+        while (true) {
+            System.out.println("""
+
+                    ===== Menu Kanban =====
+                    1. Lister les tâches
+                    2. Créer une tâche
+                    3. Changer le statut d'une tâche
+                    4. Rechercher des tâches
+                    5. Historique d'une tâche
+                    0. Quitter""");
+            String choix = lire("Votre choix : ");
+            try {
+                switch (choix) {
+                    case "1" -> lister();
+                    case "2" -> creer();
+                    case "3" -> changerStatut();
+                    case "4" -> rechercher();
+                    case "5" -> historique(lireId("Numéro de la tâche : "));
+                    case "0" -> { return; }
+                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 5.");
+                }
+            } catch (KanbanException e) {
+                System.out.println("Refusé : " + e.getMessage());
+            } catch (IllegalArgumentException e) {
+                // règles de l'entité, par exemple un titre vide
+                System.out.println("Saisie refusée : " + e.getMessage());
+            }
+        }
+    }
+
+    // ---------- Actions ----------
+
+    private void lister() {
+        afficher(tacheService.lister());
+    }
+
+    private void creer() {
+        String titre = lire("Titre : ");
+        while (titre.isEmpty()) {
+            System.out.println("Le titre est obligatoire.");
+            titre = lire("Titre : ");
+        }
+        String description = lireFacultatif("Description (Entrée pour aucune) : ");
+        Priorite priorite = choisir("Priorité", Priorite.values(), Priorite.MOYENNE);
+        LocalDate echeance = lireDate("Échéance AAAA-MM-JJ (Entrée pour aucune) : ");
+        String etiquettes = lireFacultatif("Étiquettes séparées par des virgules (Entrée pour aucune) : ");
+        String[] liste = etiquettes == null ? new String[0]
+                : Arrays.stream(etiquettes.split(","))
+                        .map(String::trim).filter(e -> !e.isEmpty()).toArray(String[]::new);
+        System.out.println("Créée : " + tacheService.creer(titre, description, priorite, echeance, liste));
+    }
+
+    private void changerStatut() {
+        Tache tache = tacheService.trouver(lireId("Numéro de la tâche : "));
+        System.out.println("Tâche : " + tache);
+        Statut actuel = tache.getStatut();
+        Statut suivant = actuel == Statut.TERMINEE ? null : Statut.values()[actuel.ordinal() + 1];
+        Statut nouveau = choisir("Nouveau statut", Statut.values(), suivant);
+        System.out.println("Enregistré : " + tacheService.changerStatut(tache.getId(), nouveau));
+        historique(tache.getId());
+    }
+
+    /** Historique des statuts (US-8) ; lève TacheIntrouvableException si la tâche n'existe pas. */
+    private void historique(Long id) {
+        List<ChangementStatut> changements = tacheService.historique(id);
+        System.out.println("Historique de la tâche #" + id + " :");
+        if (changements.isEmpty()) {
+            System.out.println("  aucun changement de statut");
+        }
+        for (ChangementStatut c : changements) {
+            System.out.println("  " + c.getDateChangement().format(DATE_HEURE) + "  "
+                    + c.getAncienStatut() + " -> " + c.getNouveauStatut());
+        }
+    }
+
+    private void rechercher() {
+        System.out.println("Chaque critère est facultatif : Entrée pour l'ignorer.");
+        String mot = lireFacultatif("Mot du titre : ");
+        Statut statut = choisir("Statut", Statut.values(), null);
+        Priorite priorite = choisir("Priorité", Priorite.values(), null);
+        String etiquette = lireFacultatif("Étiquette : ");
+        afficher(tacheService.rechercher(statut, priorite, null, mot, etiquette));
+    }
+
+    private void quitter() {
+        System.out.println("Au revoir. Les données sont enregistrées dans data/.");
+        // La console H2 garde un serveur web actif : on ferme Spring explicitement.
+        System.exit(SpringApplication.exit(contexte));
+    }
+
+    // ---------- Saisie ----------
+
+    private void afficher(List<Tache> taches) {
+        if (taches.isEmpty()) {
+            System.out.println("Aucune tâche.");
+        } else {
+            taches.forEach(System.out::println);
+        }
+    }
+
+    private String lire(String invite) {
+        System.out.print(invite);
+        if (!scanner.hasNextLine()) {
+            throw new FinDeSaisie();
+        }
+        return scanner.nextLine().trim();
+    }
+
+    private String lireFacultatif(String invite) {
+        String texte = lire(invite);
+        return texte.isEmpty() ? null : texte;
+    }
+
+    private Long lireId(String invite) {
+        while (true) {
+            try {
+                return Long.parseLong(lire(invite));
+            } catch (NumberFormatException e) {
+                System.out.println("Entrez un nombre, par exemple 3.");
+            }
+        }
+    }
+
+    private LocalDate lireDate(String invite) {
+        while (true) {
+            String texte = lire(invite);
+            if (texte.isEmpty()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(texte);
+            } catch (DateTimeParseException e) {
+                System.out.println("Date invalide, par exemple " + LocalDate.now().plusDays(7) + ".");
+            }
+        }
+    }
+
+    /**
+     * Fait choisir une valeur d'enum par son numéro. Entrée renvoie la valeur
+     * par défaut (null si le critère est facultatif).
+     */
+    private <E extends Enum<E>> E choisir(String libelle, E[] valeurs, E parDefaut) {
+        StringBuilder options = new StringBuilder();
+        for (int i = 0; i < valeurs.length; i++) {
+            options.append("  ").append(i + 1).append(". ").append(valeurs[i]);
+        }
+        String defaut = parDefaut == null ? "aucun" : parDefaut.name();
+        while (true) {
+            System.out.println(libelle + " :" + options);
+            String texte = lire("Numéro (Entrée = " + defaut + ") : ");
+            if (texte.isEmpty()) {
+                return parDefaut;
+            }
+            try {
+                int n = Integer.parseInt(texte);
+                if (n >= 1 && n <= valeurs.length) {
+                    return valeurs[n - 1];
+                }
+            } catch (NumberFormatException e) {
+                // redemandé ci-dessous
+            }
+            System.out.println("Entrez un numéro entre 1 et " + valeurs.length + ".");
+        }
+    }
+
+    /** Signale la fin de l'entrée standard pour sortir proprement de la boucle. */
+    private static class FinDeSaisie extends RuntimeException {
+    }
+}
