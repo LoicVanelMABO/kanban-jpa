@@ -9,12 +9,22 @@ Projet Coding Factory · Programmation avancée Java.
 
 ## Équipe et rôles
 
+- Charbel SONON
+- Loïc Vanel MABOMESI
+- Dandara SOUZA GOMES
+- Sabine BAOUZ
+
+Les rôles de Product Owner (PO) et de Scrum Master (SM) changent chaque jour :
+
 | Rôle | Mardi | Mercredi | Jeudi | Vendredi |
 |------|-------|----------|-------|----------|
-| PO   |       |          |       |          |
-| SM   |       |          |       |          |
+| PO   | Loïc  | Charbel  | Loïc  |          |
+| SM   | Loïc  | Charbel  | Loïc  |          |
 
-Tableau d'équipe : _lien GitHub Projects ou capture à ajouter_
+Mardi, le projet n'avait pas encore commencé : Loïc a animé les exercices du jour.
+
+Tableau d'équipe (sprints, user stories, DoD, rôles, rétro) :
+<https://claude.ai/artifact/UWhJcCp6ypGfkSpN1MSUgX>
 
 ## Lancer
 
