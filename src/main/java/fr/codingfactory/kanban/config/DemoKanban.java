@@ -47,6 +47,8 @@ public class DemoKanban implements CommandLineRunner {
 
         if (utilisateurService.compter() == 0) {
             creerDonneesDeDemo();
+        } else {
+            utilisateurService.garantirAdministrateurDemonstration("alice@kanban.fr");
         }
 
         System.out.println("\n--- Toutes les tâches ---");
@@ -277,8 +279,8 @@ public class DemoKanban implements CommandLineRunner {
 
     private void creerDonneesDeDemo() {
         System.out.println("Base vide : création des données de démonstration");
-        Utilisateur alice = utilisateurService.creer("Alice", "alice@kanban.fr");
-        Utilisateur bob = utilisateurService.creer("Bob", "bob@kanban.fr");
+        Utilisateur alice = utilisateurService.creerPremierAdministrateur("Alice", "alice@kanban.fr");
+        Utilisateur bob = utilisateurService.creer(alice, "Bob", "bob@kanban.fr");
 
         LocalDate j = LocalDate.now();
         Tache t1 = tacheService.creer("Maquetter l'écran d'accueil", "Figma",
