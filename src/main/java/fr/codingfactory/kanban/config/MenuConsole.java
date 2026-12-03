@@ -224,7 +224,7 @@ public class MenuConsole implements CommandLineRunner {
     }
 
     private void quitter() {
-        System.out.println("Au revoir. Les données sont enregistrées dans data/.");
+        System.out.println("Au revoir. Les données sont enregistrées en base.");
         // La console H2 garde un serveur web actif : on ferme Spring explicitement.
         System.exit(SpringApplication.exit(contexte));
     }

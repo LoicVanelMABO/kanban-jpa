@@ -38,6 +38,26 @@ suivants, elles sont relues depuis la base :
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
 
+### Avec PostgreSQL (profil `postgres`, Docker)
+
+Par défaut, l'application utilise H2. Le profil `postgres` la fait tourner sur
+une base PostgreSQL 17 lancée par Docker, sans changer une ligne de Java :
+
+    docker compose up -d                                       (démarre PostgreSQL)
+    mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+    docker compose down                                        (arrête PostgreSQL)
+
+| Paramètre      | Valeur                                    |
+|----------------|-------------------------------------------|
+| JDBC URL       | `jdbc:postgresql://localhost:5432/kanban` |
+| Utilisateur    | `kanban`                                  |
+| Mot de passe   | `kanban` (variable `POSTGRES_PASSWORD`)   |
+
+Les données sont gardées dans le volume Docker `kanban-pgdata` ;
+`docker compose down -v` efface ce volume et repart d'une base neuve.
+Pour consulter les tables : `docker exec -it kanban-postgres psql -U kanban -d kanban`
+puis `\dt` ou `SELECT * FROM tache;`. La console H2 est désactivée dans ce profil.
+
 ## Menu console
 
 Après la démonstration, un menu permet de piloter le Kanban au clavier :
@@ -166,6 +186,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-7 | Piloter le Kanban depuis un menu console | Should  | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
 | US-11 | Trier et paginer les listes            | Could    | En revue |
+| US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
 ## Choix de conception
 
@@ -250,6 +271,15 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   croissant et décroissant, la pagination, la combinaison des deux,
   une page inexistante et le refus des paramètres invalides.
   Aucune nouvelle entité, table ou méthode de repository n'est nécessaire.
+
+- **Deux bases, un seul code (US-12)** : `application-postgres.properties` ne
+  remplace que l'URL, l'utilisateur et le mot de passe ; Spring Boot choisit le
+  pilote d'après l'URL et Hibernate le dialecte d'après la base. Les entités
+  (ids `IDENTITY`, enums en texte) fonctionnent telles quelles sur les deux bases.
+  `compose.yaml` décrit le conteneur ; le mot de passe par défaut est un mot de
+  passe de développement local, remplaçable par la variable `POSTGRES_PASSWORD`.
+  On n'utilise pas le démarrage automatique de Docker par Spring Boot
+  (`spring-boot-docker-compose`) : il lancerait PostgreSQL même avec le profil H2.
 
 ## Non fait et pourquoi
 
