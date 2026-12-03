@@ -112,7 +112,7 @@ public class TacheService {
         return tacheRepository.findById(id).orElseThrow(() -> new TacheIntrouvableException(id));
     }
 
-    /** Enregistre un commentaire daté du jour pour une tâche et un auteur existants. */
+    /** US-6 : commentaire daté du jour ; tâche et auteur doivent exister, le texte est obligatoire. */
     public Commentaire ajouterCommentaire(Long tacheId, Long auteurId, String texte) {
         Tache tache = trouver(tacheId);
         Utilisateur auteur = utilisateurService.trouver(auteurId);
@@ -120,10 +120,13 @@ public class TacheService {
         return commentaireRepository.save(commentaire);
     }
 
-    /** Renvoie les commentaires d'une tâche. Lève une exception si la tâche est introuvable. */
+    /**
+     * Commentaires d'une tâche, du plus ancien au plus récent (US-6).
+     * Lève TacheIntrouvableException si la tâche n'existe pas.
+     */
     public List<Commentaire> listerCommentaires(Long tacheId) {
         trouver(tacheId);
-        return commentaireRepository.findByTache_Id(tacheId);
+        return commentaireRepository.findByTacheIdOrderByDateAscIdAsc(tacheId);
     }
 
     /**

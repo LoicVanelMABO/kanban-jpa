@@ -7,5 +7,6 @@ import java.util.List;
 
 public interface CommentaireRepository extends JpaRepository<Commentaire, Long> {
 
-    List<Commentaire> findByTache_Id(Long tacheId);
+    /** Commentaires d'une tâche, du plus ancien au plus récent ; l'id départage un même jour. */
+    List<Commentaire> findByTacheIdOrderByDateAscIdAsc(Long tacheId);
 }

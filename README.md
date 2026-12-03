@@ -148,14 +148,16 @@ Pendant que l'application tourne : <http://localhost:8080/h2-console>
 
 Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
 `SELECT * FROM UTILISATEUR`, `SELECT * FROM PROJET`,
-`SELECT * FROM CHANGEMENT_STATUT ORDER BY DATE_CHANGEMENT ASC`.
+`SELECT * FROM CHANGEMENT_STATUT ORDER BY DATE_CHANGEMENT ASC`,
+`SELECT * FROM COMMENTAIRE ORDER BY DATE ASC, ID ASC`.
 
 ## Organisation du code
 
     config/       DemoKanban (scénario de démonstration, exécuté au démarrage), MenuConsole (menu)
     service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
-    repository/   TacheRepository, UtilisateurRepository, ProjetRepository, ChangementStatutRepository
-    model/        Tache, Utilisateur, Projet, ChangementStatut (entités), Statut, Priorite (enums)
+    repository/   TacheRepository, UtilisateurRepository, ProjetRepository, ChangementStatutRepository,
+                  CommentaireRepository
+    model/        Tache, Utilisateur, Projet, ChangementStatut, Commentaire (entités), Statut, Priorite (enums)
     exception/    exceptions métier (KanbanException et ses sous-classes)
 
 Seuls les services utilisent les repositories ; les règles métier restent dans
@@ -182,6 +184,14 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
                             ancien_statut (texte, enum)
                             nouveau_statut (texte, enum)
                             date_changement (timestamp)
+
+TACHE                       COMMENTAIRE                    UTILISATEUR
+-----                       -----------                    -----------
+id (PK)        <─────────── tache_id (FK, obligatoire)
+                            auteur_id (FK, obligatoire) ──> id (PK)
+                            id (PK)
+                            date (date)
+                            texte (1000)
 ```
 
 - `Tache.assigne` : `@ManyToOne` vers `Utilisateur` → colonne `assigne_id`.
@@ -193,6 +203,9 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   C'est le côté propriétaire ; `Tache.historique` est le côté inverse
   (`@OneToMany(mappedBy = "tache")`). La suppression d'une tâche entraîne
   la suppression de son historique.
+- `Commentaire.tache` et `Commentaire.auteur` : `@ManyToOne` → colonnes `tache_id`
+  et `auteur_id`. `Tache.commentaires` est le côté inverse
+  (`@OneToMany(mappedBy = "tache")`) ; supprimer une tâche supprime ses commentaires.
 
 ## User stories
 
@@ -203,6 +216,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-3 | Gérer les utilisateurs                  | Must     | Terminée |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
+| US-6 | Commenter une tâche                     | Should   | Terminée |
 | US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
 | US-11 | Trier et paginer les listes            | Could    | Terminée |
@@ -259,6 +273,18 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 - **Lecture de l'historique** : `findByTacheIdOrderByDateChangementAscIdAsc`,
   par ordre chronologique ; l'id départage deux changements du même instant.
   Le service vérifie d'abord que la tâche existe.
+- **Commentaires (US-6)** : un `Commentaire` a un auteur (utilisateur), une date
+  et un texte obligatoire (1000 caractères au plus, espaces de bord retirés),
+  vérifiés dans le constructeur : un texte vide est refusé avec un message clair
+  plutôt qu'une erreur SQL. Pas de setter : un commentaire ne se modifie pas.
+  `TacheService.ajouterCommentaire` vérifie que la tâche et l'auteur existent.
+  La liste se lit avec `findByTacheIdOrderByDateAscIdAsc` : ordre chronologique,
+  l'id départage deux commentaires du même jour.
+- **Cascade REMOVE seulement** : `Tache.commentaires` porte `cascade = REMOVE`,
+  donc supprimer une tâche (ou son projet, par la cascade du projet) supprime
+  ses commentaires. Pas de `ALL` : un commentaire est enregistré par son propre
+  repository, pas par le `save` de la tâche ; la liste n'a donc pas de getter
+  et n'est jamais lue (elle est LAZY).
 - **Tri dynamique (US-11)** : `TacheService.listerTrie` utilise `Sort` de
   Spring Data et la méthode `findAll(Sort)` héritée de `JpaRepository`.
   Le tri est directement effectué en base de données (`ORDER BY`), sans

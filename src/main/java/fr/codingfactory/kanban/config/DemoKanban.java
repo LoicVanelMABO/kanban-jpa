@@ -1,7 +1,6 @@
 package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
-import fr.codingfactory.kanban.model.Commentaire;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Projet;
 import fr.codingfactory.kanban.model.Statut;
@@ -91,9 +90,14 @@ public class DemoKanban implements CommandLineRunner {
             tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(),
                     "La tâche est prête à être relue.");
 
-            for (Commentaire commentaire : tacheService.listerCommentaires(temporaire.getId())) {
-                System.out.println(commentaire.getDate() + " - " + commentaire.getAuteur().getNom()
-                        + " : " + commentaire.getTexte());
+            tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(),
+                    "Relue : on peut la passer en TERMINEE.");
+            tacheService.listerCommentaires(temporaire.getId()).forEach(System.out::println);
+
+            try {
+                tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(), "   ");
+            } catch (IllegalArgumentException e) {
+                System.out.println("Refusé : " + e.getMessage());
             }
 
             // La suppression de la tâche entraîne celle de son commentaire.
