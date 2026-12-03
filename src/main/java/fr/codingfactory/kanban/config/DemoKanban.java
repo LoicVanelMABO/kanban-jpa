@@ -12,16 +12,23 @@ import fr.codingfactory.kanban.service.Statistiques;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
- * Scénario de démonstration, exécuté une fois après le démarrage.
- * C'est le "main" de notre application console.
+ * Scénario de démonstration, exécuté une fois après le démarrage,
+ * avant le menu console (MenuConsole, @Order(2)).
  */
 @Component
+@Order(1)
 public class DemoKanban implements CommandLineRunner {
+
+    private static final String CHAMP_TRI_TITRE = "titre";
 
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
@@ -41,6 +48,8 @@ public class DemoKanban implements CommandLineRunner {
 
         if (utilisateurService.compter() == 0) {
             creerDonneesDeDemo();
+        } else {
+            utilisateurService.garantirAdministrateurDemonstration("alice@kanban.fr");
         }
 
         System.out.println("\n--- Toutes les tâches ---");
@@ -68,6 +77,8 @@ public class DemoKanban implements CommandLineRunner {
         demoRecherche();
         demoProjets();
         demoCommentaires();
+        demoHistorique();
+        demoPagination();
         System.out.println();
     }
 
@@ -168,6 +179,115 @@ public class DemoKanban implements CommandLineRunner {
         }
     }
 
+    /** US-8 : historique des changements de statut. */
+    private void demoHistorique() {
+        System.out.println("\n--- Historique des changements de statut ---");
+        String titre = "Démonstration historique US-8";
+        Tache tache = tacheService.rechercher(null, null, null, titre, null).stream()
+                .filter(t -> t.getTitre().equals(titre))
+                .findFirst()
+                .orElseGet(() -> tacheService.creer(titre, null, Priorite.HAUTE, null));
+        // Au premier lancement seulement : la tâche fait tout le parcours
+        for (Statut suivant : List.of(Statut.EN_COURS, Statut.EN_REVUE, Statut.TERMINEE)) {
+            if (tache.getStatut().ordinal() < suivant.ordinal()) {
+                tache = tacheService.changerStatut(tache.getId(), suivant);
+            }
+        }
+        Long id = tache.getId();
+        tacheService.historique(id).forEach(System.out::println);
+
+        long avant = tacheService.historique(id).size();
+        tacheService.changerStatut(id, Statut.TERMINEE);
+        try {
+            tacheService.changerStatut(id, Statut.A_FAIRE);
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+        System.out.println("Même statut puis transition refusée : "
+                + avant + " -> " + tacheService.historique(id).size() + " changement(s)");
+
+        System.out.println("\n--- Supprimer une tâche supprime son historique ---");
+        Tache brouillon = tacheService.creer("Brouillon US-8", null, Priorite.BASSE, null);
+        tacheService.changerStatut(brouillon.getId(), Statut.EN_COURS);
+        tacheService.changerStatut(brouillon.getId(), Statut.EN_REVUE);
+        System.out.println("Changements en base : " + tacheService.compterChangements());
+        tacheService.supprimer(brouillon.getId());
+        System.out.println("Après suppression   : " + tacheService.compterChangements());
+
+        System.out.println("\n--- Historique d'une tâche inconnue ---");
+        try {
+            tacheService.historique(999L);
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+    }
+
+    /** US-11 : tri dynamique et pagination des tâches. */
+    private void demoPagination() {
+
+        System.out.println("\n=== US-11 : Tri et pagination ===");
+
+        System.out.println("\n--- Tri par titre ASC ---");
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.ASC)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Tri par titre DESC ---");
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.DESC)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Pagination : 2 tâches par page ---");
+
+        Page<Tache> page = tacheService.listerPagine(0, 2);
+
+        System.out.println("Nombre total de tâches : "
+                + page.getTotalElements());
+
+        System.out.println("Nombre total de pages : "
+                + page.getTotalPages());
+
+        for (int i = 0; i < page.getTotalPages(); i++) {
+
+            Page<Tache> resultat = tacheService.listerPagine(
+                    i, 2, CHAMP_TRI_TITRE, Sort.Direction.ASC);
+
+            System.out.println("\nPage " + (i + 1)
+                    + "/" + resultat.getTotalPages());
+
+            resultat.getContent().forEach(System.out::println);
+        }
+
+        System.out.println("\n--- Page inexistante ---");
+
+        Page<Tache> pageVide = tacheService.listerPagine(
+                page.getTotalPages(), 2);
+
+        System.out.println("Page vide : " + pageVide.isEmpty());
+
+        System.out.println("\n--- Champ de tri invalide ---");
+
+        try {
+            tacheService.listerTrie("inconnu", Sort.Direction.ASC);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("\n--- Pagination invalide ---");
+
+        try {
+            tacheService.listerPagine(-1, 2);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        try {
+            tacheService.listerPagine(0, 0);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("\n=== Fin de la démonstration US-11 ===");
+    }
+
     /** Range les tâches de démonstration dans deux projets (une seule fois). */
     private void creerProjetsDeDemo() {
         System.out.println("Aucun projet : création des projets de démonstration");
@@ -181,8 +301,8 @@ public class DemoKanban implements CommandLineRunner {
 
     private void creerDonneesDeDemo() {
         System.out.println("Base vide : création des données de démonstration");
-        Utilisateur alice = utilisateurService.creer("Alice", "alice@kanban.fr");
-        Utilisateur bob = utilisateurService.creer("Bob", "bob@kanban.fr");
+        Utilisateur alice = utilisateurService.creerPremierAdministrateur("Alice", "alice@kanban.fr");
+        Utilisateur bob = utilisateurService.creer(alice, "Bob", "bob@kanban.fr");
 
         LocalDate j = LocalDate.now();
         Tache t1 = tacheService.creer("Maquetter l'écran d'accueil", "Figma",

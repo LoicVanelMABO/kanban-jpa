@@ -75,6 +75,9 @@ public class Tache implements Comparable<Tache> {
     @JoinColumn(name = "projet_id")
     private Projet projet;               // peut être null
 
+    @OneToMany(mappedBy = "tache", cascade = CascadeType.ALL,orphanRemoval = true)
+    private List<ChangementStatut> historique = new ArrayList<>();
+
     /** Hibernate remplace ce HashSet par sa propre collection au chargement. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "tache_etiquettes", joinColumns = @JoinColumn(name = "tache_id"))
@@ -136,6 +139,17 @@ public class Tache implements Comparable<Tache> {
             throw new IllegalArgumentException("Étiquette vide");
         }
         etiquettes.add(etiquette.trim().toLowerCase());
+    }
+
+    public void ajouterChangementStatut(ChangementStatut changement) {
+        if (changement == null) {
+            throw new IllegalArgumentException("Le changement de statut est obligatoire");
+        }
+        if (changement.getTache() != this) {
+            throw new IllegalArgumentException("Le changement de statut ne correspond pas à cette tâche");
+        }
+
+        historique.add(changement);
     }
 
     /** En retard : échéance dépassée et tâche non terminée. */

@@ -16,10 +16,10 @@ Projet Coding Factory · Programmation avancée Java.
 
 Les rôles de Product Owner (PO) et de Scrum Master (SM) changent chaque jour :
 
-| Rôle | Mardi | Mercredi | Jeudi | Vendredi |
-|------|-------|----------|-------|----------|
-| PO   | Loïc  | Charbel  | Loïc  |          |
-| SM   | Loïc  | Charbel  | Loïc  |          |
+| Rôle | Mardi | Mercredi | Jeudi   | Vendredi |
+|------|-------|----------|---------|----------|
+| PO   | Loïc  | Charbel  | Sabine  |          |
+| SM   | Loïc  | Charbel  | Dandara |          |
 
 Mardi, le projet n'avait pas encore commencé : Loïc a animé les exercices du jour.
 
@@ -34,9 +34,107 @@ Le scénario de `DemoKanban` s'affiche dans la console. Au premier lancement, la
 base est vide et les données de démonstration sont créées ; aux lancements
 suivants, elles sont relues depuis la base :
 
-    === Au démarrage : 3 tâche(s) enregistrée(s) ===
+    === Au démarrage : 4 tâche(s) enregistrée(s) ===
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
+
+### Avec PostgreSQL (profil `postgres`, Docker)
+
+Par défaut, l'application utilise H2. Le profil `postgres` la fait tourner sur
+une base PostgreSQL 17 lancée par Docker, sans changer une ligne de Java :
+
+    docker compose up -d                                       (démarre PostgreSQL)
+    mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+    docker compose down                                        (arrête PostgreSQL)
+
+| Paramètre      | Valeur                                    |
+|----------------|-------------------------------------------|
+| JDBC URL       | `jdbc:postgresql://localhost:5432/kanban` |
+| Utilisateur    | `kanban`                                  |
+| Mot de passe   | `kanban` (variable `POSTGRES_PASSWORD`)   |
+
+Les données sont gardées dans le volume Docker `kanban-pgdata` ;
+`docker compose down -v` efface ce volume et repart d'une base neuve.
+Pour consulter les tables : `docker exec -it kanban-postgres psql -U kanban -d kanban`
+puis `\dt` ou `SELECT * FROM tache;`. La console H2 est désactivée dans ce profil.
+
+## Menu console
+
+Après la démonstration, un menu permet de piloter le Kanban au clavier :
+
+    ===== Menu Kanban =====
+    1. Lister les tâches
+    2. Créer une tâche
+    3. Changer le statut d'une tâche
+    4. Rechercher des tâches
+    5. Historique d'une tâche
+    6. Trier et paginer les tâches
+    7. Se connecter
+    0. Quitter
+
+Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
+
+    ===== Menu Kanban — Alice (ADMIN) =====
+    1. Lister les tâches
+    …
+    6. Trier et paginer les tâches
+    7. Se déconnecter
+    --- Administration ---
+    8. Lister les utilisateurs
+    9. Créer un utilisateur
+    0. Quitter
+
+- Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
+  proposée. Pour le statut, la valeur proposée est la colonne suivante.
+- Après un changement de statut, le menu affiche l'historique de la tâche
+  (US-8) ; le choix **5** l'affiche pour n'importe quelle tâche.
+- Le choix **6** permet de trier et paginer les tâches (US-11) selon
+  l'identifiant, le titre, l'échéance ou le statut, dans l'ordre croissant
+  (ASC) ou décroissant (DESC).
+- Une erreur métier (transition interdite, tâche inconnue) ou une saisie
+  invalide affiche un message, et le menu continue.
+- Les choix 1 à 6 sont ouverts à tous, sans connexion. Le choix **7** connecte
+  par email (**Entrée** annule) ou déconnecte. Un administrateur voit en plus la
+  section Administration (US-3) : lister les utilisateurs et en créer.
+  `UtilisateurService` vérifie aussi le rôle : taper 8 ou 9 sans être
+  administrateur est refusé.
+- **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
+  ou modifié est retrouvé au lancement suivant.
+- Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
+  menu ; pour une démo plus lisible : `mvn spring-boot:run -Dspring-boot.run.arguments=--spring.jpa.show-sql=false`.
+
+### Tri et pagination (US-11)
+
+Le choix **6** propose les critères de tri suivants :
+
+    Champ de tri :
+    1. Identifiant
+    2. Titre
+    3. Échéance
+    4. Statut
+
+L'utilisateur choisit ensuite la direction du tri (ASC ou DESC) et le
+nombre de tâches à afficher par page.
+
+Exemple : tri par titre croissant, avec deux tâches par page.
+
+    --- Page 1/2 ---
+    Nombre total de tâches : 4
+    #2 [CRITIQUE] Créer la base de données (EN_COURS)
+    #10 [HAUTE] Démonstration historique US-8 (TERMINEE)
+
+    N. Page suivante
+    P. Page précédente
+    Q. Retour au menu
+
+- **N** : accéder à la page suivante.
+- **P** : revenir à la page précédente.
+- **Q** : retourner au menu principal.
+
+La navigation est limitée à la première et à la dernière page.
+Un numéro de champ inconnu ou une taille de page nulle, négative ou non
+numérique est redemandé. Les tâches sans échéance sont toujours affichées
+en dernier.
 
 ## Console H2
 
@@ -49,14 +147,15 @@ Pendant que l'application tourne : <http://localhost:8080/h2-console>
 | Password  | _(vide)_                     |
 
 Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
-`SELECT * FROM UTILISATEUR`.
+`SELECT * FROM UTILISATEUR`, `SELECT * FROM PROJET`,
+`SELECT * FROM CHANGEMENT_STATUT ORDER BY DATE_CHANGEMENT ASC`.
 
 ## Organisation du code
 
-    config/       DemoKanban (scénario de démonstration, exécuté au démarrage)
+    config/       DemoKanban (scénario de démonstration, exécuté au démarrage), MenuConsole (menu)
     service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
-    repository/   TacheRepository, UtilisateurRepository, ProjetRepository (interfaces Spring Data JPA)
-    model/        Tache, Utilisateur, Projet (entités), Statut, Priorite (enums)
+    repository/   TacheRepository, UtilisateurRepository, ProjetRepository, ChangementStatutRepository
+    model/        Tache, Utilisateur, Projet, ChangementStatut (entités), Statut, Priorite (enums)
     exception/    exceptions métier (KanbanException et ses sous-classes)
 
 Seuls les services utilisent les repositories ; les règles métier restent dans
@@ -68,13 +167,21 @@ les entités et les services.
 UTILISATEUR                 TACHE                          TACHE_ETIQUETTES
 -----------                 -----                          ----------------
 id (PK)        <──┐         id (PK)              <──────── tache_id (FK)
-nom                └─────── assigne_id (FK, null)          etiquette
-email (unique)        ┌──── projet_id  (FK, null)
-                      │     titre (100)
+nom (100)         └──────── assigne_id (FK, null)          etiquette
+email (254, unique)   ┌──── projet_id (FK, null)
+role (texte, enum)    │     titre (100)
 PROJET                │     description (1000)
-------                │     statut   (texte, enum)
+------                │     statut (texte, enum)
 id (PK)        <──────┘     priorite (texte, enum)
 nom (100)                   echeance (date, null)
+
+TACHE                       CHANGEMENT_STATUT
+-----                       -----------------
+id (PK)        <─────────── tache_id (FK, obligatoire)
+                            id (PK)
+                            ancien_statut (texte, enum)
+                            nouveau_statut (texte, enum)
+                            date_changement (timestamp)
 ```
 
 - `Tache.assigne` : `@ManyToOne` vers `Utilisateur` → colonne `assigne_id`.
@@ -82,6 +189,10 @@ nom (100)                   echeance (date, null)
   propriétaire ; `Projet.taches` est le côté inverse (`@OneToMany(mappedBy = "projet")`).
 - `Tache.etiquettes` : `@ElementCollection` → table `tache_etiquettes`.
 - Enums stockés en texte (`EnumType.STRING`), ids générés par la base (`IDENTITY`).
+- `ChangementStatut.tache` : `@ManyToOne` vers `Tache` → colonne `tache_id`.
+  C'est le côté propriétaire ; `Tache.historique` est le côté inverse
+  (`@OneToMany(mappedBy = "tache")`). La suppression d'une tâche entraîne
+  la suppression de son historique.
 
 ## User stories
 
@@ -89,9 +200,13 @@ nom (100)                   echeance (date, null)
 |------|-----------------------------------------|----------|----------|
 | US-1 | Données conservées à l'arrêt            | Must     | Terminée |
 | US-2 | Gérer les tâches                        | Must     | Terminée |
-| US-3 | Gérer les utilisateurs                  | Must     | À faire  |
+| US-3 | Gérer les utilisateurs                  | Must     | Terminée |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
+| US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
+| US-8 | Historique des changements de statut    | Should   | Terminée |
+| US-11 | Trier et paginer les listes            | Could    | Terminée |
+| US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
 ## Choix de conception
 
@@ -120,10 +235,97 @@ nom (100)                   echeance (date, null)
   `TacheRepository.findByProjetId` et non `projet.getTaches()` : cette liste est
   chargée tardivement (LAZY) et sa lecture échouerait hors d'une transaction.
   `Projet` n'expose donc pas de getter pour elle.
+- **Menu console** (`MenuConsole`) : un second `CommandLineRunner`, ordonné après
+  la démonstration (`@Order(1)` puis `@Order(2)`), qui n'appelle que les
+  services. Chaque choix est exécuté dans un `try/catch (KanbanException)`.
+  « Quitter » appelle `SpringApplication.exit` : sans cela, le serveur web de la
+  console H2 garderait l'application en vie. La fin de l'entrée standard vaut
+  « Quitter », ce qui permet de tester le menu avec une entrée redirigée.
 - **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
   `findByTitreContainingIgnoreCase`, `countByStatut`,
   `UtilisateurRepository.findByEmailIgnoreCase`.
+- **Historique des changements de statut (US-8)** : chaque changement effectif
+  crée un `ChangementStatut` (ancien statut, nouveau statut, date, tâche). Une
+  transition interdite ou un changement vers le même statut n'ajoute rien.
+  L'entité n'a pas de setter : un événement passé ne se modifie pas.
+- **Relation bidirectionnelle et cascade** : `ChangementStatut.tache` porte le
+  `@ManyToOne` ; `Tache.historique` est le côté inverse, avec `cascade = ALL` et
+  `orphanRemoval = true`. `Tache.ajouterChangementStatut` garde les deux côtés
+  cohérents ; le `save` de la tâche enregistre ses nouveaux changements, et
+  supprimer une tâche (ou son projet) supprime son historique.
+- **Transaction** : `TacheService.changerStatut` porte le `@Transactional` de
+  Spring : le nouveau statut et sa ligne d'historique sont enregistrés ensemble,
+  ou pas du tout en cas d'exception.
+- **Lecture de l'historique** : `findByTacheIdOrderByDateChangementAscIdAsc`,
+  par ordre chronologique ; l'id départage deux changements du même instant.
+  Le service vérifie d'abord que la tâche existe.
+- **Tri dynamique (US-11)** : `TacheService.listerTrie` utilise `Sort` de
+  Spring Data et la méthode `findAll(Sort)` héritée de `JpaRepository`.
+  Le tri est directement effectué en base de données (`ORDER BY`), sans
+  retrier les résultats en Java.
+- **Pagination (US-11)** : `TacheService.listerPagine` utilise `Pageable`
+  et `PageRequest.of` avec la méthode `findAll(Pageable)`. Le résultat
+  `Page<Tache>` contient les tâches de la page, le nombre total de tâches
+  et le nombre total de pages. Les clauses SQL `OFFSET` et `FETCH FIRST`
+  limitent les résultats récupérés depuis la base.
+- **Surcharge de méthode** : `listerPagine(page, taille)` utilise par défaut
+  un tri par identifiant croissant. La surcharge
+  `listerPagine(page, taille, champ, direction)` permet de choisir
+  dynamiquement le critère et la direction du tri. La méthode `lister()`
+  conserve son comportement initial.
+- **Dates vides en dernier** : le tri utilise `nullsLast()`. Sans cela, H2
+  placerait les tâches sans échéance en tête et PostgreSQL à la fin : le
+  résultat dépendrait de la base (US-12).
+- **Ordre de tri stable** : un tri secondaire par identifiant croissant
+  départage les tâches ayant la même valeur pour le critère principal,
+  garantissant un ordre déterministe entre les pages tant que les données
+  ne changent pas.
+- **Validation des paramètres** : les champs de tri autorisés sont définis
+  dans un `Set<String>` (`id`, `titre`, `echeance`, `statut`). La direction
+  ne peut pas être nulle, le numéro de page doit être supérieur ou égal à
+  zéro et la taille strictement positive. Les méthodes privées `validerTri`,
+  `validerPagination` et `construireTri` centralisent les contrôles et la
+  construction du tri.
+- **Navigation paginée** : `MenuConsole` utilise `hasNext()` et
+  `hasPrevious()` pour empêcher la navigation au-delà des pages disponibles.
+  Les indices de page commencent à zéro dans Spring Data, mais l'affichage
+  utilisateur commence à un.
+- **Démonstration US-11** : `DemoKanban.demoPagination()` présente le tri
+  croissant et décroissant, la pagination, la combinaison des deux,
+  une page inexistante et le refus des paramètres invalides.
+  Aucune nouvelle entité, table ou méthode de repository n'est nécessaire.
+
+- **Utilisateurs (US-3)** : nom obligatoire, email validé par une expression
+  régulière et enregistré en minuscules sans espaces. L'unicité est vérifiée
+  deux fois : par `existsByEmailIgnoreCase` (message clair) et par la contrainte
+  UNIQUE en base, qui protège même si deux créations ont lieu en même temps
+  (`DataIntegrityViolationException` traduite en `EmailDejaUtiliseException`).
+- **Rôle ADMIN / MEMBRE (US-3)** : lister et créer des utilisateurs sont réservés à
+  l'administrateur. La règle est vérifiée dans `UtilisateurService` (et pas
+  seulement par l'affichage du menu), qui lève `AccesAdministrateurException`.
+  La connexion se fait par email, sans mot de passe : c'est une identification,
+  pas une sécurité réelle. Elle est facultative pour ne pas bloquer le reste du
+  menu. Le premier administrateur (Alice) est créé par la démonstration, sur
+  une base vide uniquement.
+- **Ajout d'une colonne sur une base existante** : `@ColumnDefault("'MEMBRE'")`
+  sur `Utilisateur.role`. Hibernate (`ddl-auto=update`) génère alors
+  `add column role … default 'MEMBRE' not null` : les utilisateurs déjà en base
+  deviennent membres, sans erreur, sur H2 comme sur PostgreSQL.
+- **Deux bases, un seul code (US-12)** : `application-postgres.properties` ne
+  remplace que l'URL, l'utilisateur et le mot de passe ; Spring Boot choisit le
+  pilote d'après l'URL et Hibernate le dialecte d'après la base. Les entités
+  (ids `IDENTITY`, enums en texte) fonctionnent telles quelles sur les deux bases.
+  `compose.yaml` décrit le conteneur ; le mot de passe par défaut est un mot de
+  passe de développement local, remplaçable par la variable `POSTGRES_PASSWORD`.
+  On n'utilise pas le démarrage automatique de Docker par Spring Boot
+  (`spring-boot-docker-compose`) : il lancerait PostgreSQL même avec le profil H2.
 
 ## Non fait et pourquoi
+
+- **Rôles et droits complets (US-14, Could)** : un rôle « chef de projet » et les
+  actions réservées à chaque rôle. Les stories citent l'administrateur (US-3) et
+  le chef de projet (US-9) comme utilisateurs, sans demander de gestion de
+  droits ; seul le rôle administrateur de la US-3 est fait. Le menu par rôle est
+  prêt à recevoir d'autres sections.
 
 _À compléter en fin de projet._

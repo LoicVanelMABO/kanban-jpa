@@ -1,18 +1,27 @@
 package fr.codingfactory.kanban.service;
 
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
+import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Commentaire;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Logique métier des tâches : c'est la seule classe qui manipule le repository.
@@ -21,20 +30,78 @@ import java.util.Locale;
 @Service
 public class TacheService {
 
+    /** Champs de Tache sur lesquels on peut trier (US-11). */
+    private static final Set<String> CHAMPS_TRI_AUTORISES = Set.of("id", "titre", "echeance", "statut");
+
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
     private final CommentaireRepository commentaireRepository;
+    private final ChangementStatutRepository changementStatutRepository;
 
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
-                        CommentaireRepository commentaireRepository) {
+                        CommentaireRepository commentaireRepository,
+                        ChangementStatutRepository changementStatutRepository) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
         this.commentaireRepository = commentaireRepository;
+        this.changementStatutRepository = changementStatutRepository;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
     public List<Tache> lister() {
         return tacheRepository.findAll().stream().sorted().toList();
+    }
+
+    /** US-11 : liste des tâches avec un tri dynamique. */
+    public List<Tache> listerTrie(String champ, Sort.Direction direction) {
+        validerTri(champ, direction);
+        return tacheRepository.findAll(construireTri(champ, direction));
+    }
+
+    /** US-11 : liste paginée des tâches, triées par identifiant. */
+    public Page<Tache> listerPagine(int page, int taille) {
+        return listerPagine(page, taille, "id", Sort.Direction.ASC);
+    }
+
+    /** US-11 : liste paginée et triée des tâches. */
+    public Page<Tache> listerPagine(int page, int taille,
+                                    String champ, Sort.Direction direction) {
+        validerPagination(page, taille);
+        validerTri(champ, direction);
+        Pageable pageable = PageRequest.of(page, taille, construireTri(champ, direction));
+        return tacheRepository.findAll(pageable);
+    }
+
+    private void validerTri(String champ, Sort.Direction direction) {
+        if (champ == null || direction == null) {
+            throw new IllegalArgumentException(
+                    "Champ et direction de tri doivent être non nuls");
+        }
+
+        if (!CHAMPS_TRI_AUTORISES.contains(champ)) {
+            throw new IllegalArgumentException(
+                    "Champ de tri invalide : " + champ);
+        }
+    }
+
+    private void validerPagination(int page, int taille) {
+        if (page < 0 || taille <= 0) {
+            throw new IllegalArgumentException(
+                    "La page doit être >= 0 et la taille > 0");
+        }
+    }
+
+    /**
+     * Tri demandé, puis par id pour un ordre stable d'une page à l'autre.
+     * nullsLast : les tâches sans échéance arrivent en dernier, sur H2 comme
+     * sur PostgreSQL (par défaut, H2 les mettrait en tête et PostgreSQL à la fin).
+     */
+    private Sort construireTri(String champ, Sort.Direction direction) {
+        Sort sort = Sort.by(new Sort.Order(direction, champ).nullsLast());
+        if (!champ.equals("id")) {
+            sort = sort.and(Sort.by(Sort.Direction.ASC, "id"));
+        }
+        return sort;
     }
 
     public List<Tache> parStatut(Statut statut) {
@@ -115,10 +182,19 @@ public class TacheService {
         return tacheRepository.save(t);
     }
 
-    /** Peut lever TransitionInvalideException (règle du jour 1). Le save envoie l'UPDATE. */
+    /**
+     * Peut lever TransitionInvalideException (règle du jour 1). Un changement effectif
+     * est ajouté à l'historique (US-8) ; le save enregistre la tâche et, par cascade,
+     * ce changement, dans une seule transaction.
+     */
+    @Transactional
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
+        Statut ancienStatut = t.getStatut();
         t.changerStatut(nouveau);
+        if (ancienStatut != nouveau) {
+            t.ajouterChangementStatut(new ChangementStatut(ancienStatut, nouveau, t));
+        }
         return tacheRepository.save(t);
     }
 
@@ -144,5 +220,19 @@ public class TacheService {
     /** Les statistiques du jour 1, calculées avec des streams. */
     public Statistiques statistiques() {
         return new Statistiques(tacheRepository.findAll());
+    }
+
+    /**
+     * Historique d'une tâche, du plus ancien au plus récent changement (US-8).
+     * Lève TacheIntrouvableException si la tâche n'existe pas.
+     */
+    public List<ChangementStatut> historique(Long tacheId) {
+        trouver(tacheId);
+        return changementStatutRepository.findByTacheIdOrderByDateChangementAscIdAsc(tacheId);
+    }
+
+    /** Nombre total de changements enregistrés, toutes tâches confondues. */
+    public long compterChangements() {
+        return changementStatutRepository.count();
     }
 }
