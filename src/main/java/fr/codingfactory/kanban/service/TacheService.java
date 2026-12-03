@@ -11,6 +11,7 @@ import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
+import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -251,6 +252,14 @@ public class TacheService {
 
     public long compter() {
         return tacheRepository.count();
+    }
+
+    /**
+     * US-9 : par personne, nombre de tâches non terminées (charge) et, parmi elles,
+     * celles dont l'échéance est passée. Calculé en base (group by, count) en une requête.
+     */
+    public List<StatistiqueUtilisateur> statistiquesParUtilisateur() {
+        return tacheRepository.statistiquesParUtilisateur(LocalDate.now(), Statut.TERMINEE);
     }
 
     /** Les statistiques du jour 1, calculées avec des streams. */

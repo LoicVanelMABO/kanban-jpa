@@ -81,6 +81,7 @@ public class DemoKanban implements CommandLineRunner {
         demoHistorique();
         demoPagination();
         utilisateurService.trouverParEmail("alice@kanban.fr").ifPresent(this::demoLimiteEnCours);
+        demoStatistiques();
         System.out.println();
     }
 
@@ -132,6 +133,24 @@ public class DemoKanban implements CommandLineRunner {
                 tacheService.supprimer(tache.getId());
             }
         }
+    }
+
+    /** US-9 : charge et retards par personne, calculés par la base (group by, count). */
+    private void demoStatistiques() {
+        System.out.println("\n--- Statistiques calculées par la base ---");
+        tacheService.statistiquesParUtilisateur().forEach(System.out::println);
+
+        utilisateurService.trouverParEmail("bob@kanban.fr").ifPresent(bob -> {
+            Tache enRetard = tacheService.creer("Brouillon US-9 en retard", null, Priorite.BASSE,
+                    LocalDate.now().minusDays(2));
+            try {
+                tacheService.assigner(enRetard.getId(), bob.getId());
+                System.out.println("Avec une tâche de Bob échue depuis 2 jours :");
+                tacheService.statistiquesParUtilisateur().forEach(System.out::println);
+            } finally {
+                tacheService.supprimer(enRetard.getId());
+            }
+        });
     }
 
     /** US-6 : ajouter et lister les commentaires, puis vérifier leur suppression avec la tâche. */

@@ -6,6 +6,7 @@ import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
 import org.springframework.boot.CommandLineRunner;
@@ -77,6 +78,7 @@ public class MenuConsole implements CommandLineRunner {
                     // Le service refuse aussi 8 et 9 à un non-administrateur
                     case "8" -> listerUtilisateurs();
                     case "9" -> creerUtilisateur();
+                    case "10" -> afficherStatistiques();
                     case "0" -> { return; }
                     default -> System.out.println("Choix inconnu : tapez un numéro du menu.");
                 }
@@ -89,7 +91,7 @@ public class MenuConsole implements CommandLineRunner {
         }
     }
 
-    /** Le menu de base, plus la section Administration pour un administrateur connecté. */
+    /** Le menu de base, la section Administration pour un administrateur, puis le pilotage. */
     private String texteMenu() {
         StringBuilder menu = new StringBuilder("\n===== Menu Kanban");
         if (utilisateurCourant != null) {
@@ -113,6 +115,10 @@ public class MenuConsole implements CommandLineRunner {
                     9. Créer un utilisateur
                     """);
         }
+        menu.append("""
+                --- Pilotage ---
+                10. Charge et tâches en retard par personne
+                """);
         return menu.append("0. Quitter").toString();
     }
 
@@ -265,6 +271,16 @@ public class MenuConsole implements CommandLineRunner {
         String nom = lire("Nom : ");
         String email = lire("Email : ");
         System.out.println("Créé : " + utilisateurService.creer(utilisateurCourant, nom, email));
+    }
+
+    /** US-9 : charge et retards par personne, calculés par la base. */
+    private void afficherStatistiques() {
+        List<StatistiqueUtilisateur> statistiques = tacheService.statistiquesParUtilisateur();
+        if (statistiques.isEmpty()) {
+            System.out.println("Aucune tâche non terminée n'est assignée.");
+            return;
+        }
+        statistiques.forEach(System.out::println);
     }
 
     private void quitter() {

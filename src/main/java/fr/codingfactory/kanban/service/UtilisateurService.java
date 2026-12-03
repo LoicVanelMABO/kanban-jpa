@@ -69,7 +69,11 @@ public class UtilisateurService {
         try {
             return utilisateurRepository.save(new Utilisateur(nom, emailNormalise, role));
         } catch (DataIntegrityViolationException e) {
-            throw new EmailDejaUtiliseException(emailNormalise);
+            // Seul un doublon d'email devient « déjà utilisé » ; une autre contrainte remonte telle quelle
+            if (utilisateurRepository.existsByEmailIgnoreCase(emailNormalise)) {
+                throw new EmailDejaUtiliseException(emailNormalise);
+            }
+            throw e;
         }
     }
 
