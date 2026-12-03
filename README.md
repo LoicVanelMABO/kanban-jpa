@@ -114,7 +114,9 @@ Exemple : tri par titre croissant, avec deux tâches par page.
 - **Q** : retourner au menu principal.
 
 La navigation est limitée à la première et à la dernière page.
-Une taille de page nulle, négative ou non numérique est refusée.
+Un numéro de champ inconnu ou une taille de page nulle, négative ou non
+numérique est redemandé. Les tâches sans échéance sont toujours affichées
+en dernier.
 
 ## Console H2
 
@@ -183,9 +185,9 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
-| US-7 | Piloter le Kanban depuis un menu console | Should  | Terminée |
+| US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
-| US-11 | Trier et paginer les listes            | Could    | En revue |
+| US-11 | Trier et paginer les listes            | Could    | Terminée |
 | US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
 ## Choix de conception
@@ -217,7 +219,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   `Projet` n'expose donc pas de getter pour elle.
 - **Menu console** (`MenuConsole`) : un second `CommandLineRunner`, ordonné après
   la démonstration (`@Order(1)` puis `@Order(2)`), qui n'appelle que les
-  services. Chaque choix est exécuté dans un `try/catch (KanbanException`.
+  services. Chaque choix est exécuté dans un `try/catch (KanbanException)`.
   « Quitter » appelle `SpringApplication.exit` : sans cela, le serveur web de la
   console H2 garderait l'application en vie. La fin de l'entrée standard vaut
   « Quitter », ce qui permet de tester le menu avec une entrée redirigée.
@@ -253,6 +255,9 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   `listerPagine(page, taille, champ, direction)` permet de choisir
   dynamiquement le critère et la direction du tri. La méthode `lister()`
   conserve son comportement initial.
+- **Dates vides en dernier** : le tri utilise `nullsLast()`. Sans cela, H2
+  placerait les tâches sans échéance en tête et PostgreSQL à la fin : le
+  résultat dépendrait de la base (US-12).
 - **Ordre de tri stable** : un tri secondaire par identifiant croissant
   départage les tâches ayant la même valeur pour le critère principal,
   garantissant un ordre déterministe entre les pages tant que les données
