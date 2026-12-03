@@ -167,36 +167,21 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 - **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
   `findByTitreContainingIgnoreCase`, `countByStatut`,
   `UtilisateurRepository.findByEmailIgnoreCase`.
-  - **Historique des changements de statut (US-8)** : chaque changement
-  effectif génère une entité `ChangementStatut` contenant l'ancien statut,
-  le nouveau statut, la tâche concernée et la date du changement
-  (`LocalDateTime.now()`). Une transition interdite ou un changement
-  vers un statut identique ne génère aucun nouvel enregistrement.
-  L'historique ne possède pas de setters afin de préserver les événements
-  passés.
-
-- **Relation bidirectionnelle et cascade** : `ChangementStatut.tache`
-  porte la relation `@ManyToOne`, tandis que `Tache.historique` utilise
-  `@OneToMany` avec `cascade = ALL` et `orphanRemoval = true`.
-  La méthode `ajouterChangementStatut` maintient la cohérence de la
-  relation. La sauvegarde d'une tâche propage la persistance de ses
-  nouveaux changements. La suppression d'une tâche ou de son projet
-  supprime également son historique.
-
-- **Transactions** : `TacheService.changerStatut` utilise `@Transactional`
-  afin que la modification du statut et l'enregistrement de son historique
-  appartiennent à une même transaction. En cas d'exception non vérifiée,
-  les modifications sont annulées.
-
-- **Consultation de l'historique** :
-  `ChangementStatutRepository.findByTacheIdOrderByDateChangementAsc`
-  permet de récupérer les changements d'une tâche dans l'ordre
-  chronologique. Le service vérifie préalablement l'existence de la tâche.
-
-- **Démonstration US-8** : `DemoKanban.demoHistorique()` présente
-  les changements successifs d'une tâche, l'affichage de son historique,
-  le refus des transitions interdites, l'absence de doublon lors d'un
-  changement vers le même statut et les suppressions en cascade.
+- **Historique des changements de statut (US-8)** : chaque changement effectif
+  crée un `ChangementStatut` (ancien statut, nouveau statut, date, tâche). Une
+  transition interdite ou un changement vers le même statut n'ajoute rien.
+  L'entité n'a pas de setter : un événement passé ne se modifie pas.
+- **Relation bidirectionnelle et cascade** : `ChangementStatut.tache` porte le
+  `@ManyToOne` ; `Tache.historique` est le côté inverse, avec `cascade = ALL` et
+  `orphanRemoval = true`. `Tache.ajouterChangementStatut` garde les deux côtés
+  cohérents ; le `save` de la tâche enregistre ses nouveaux changements, et
+  supprimer une tâche (ou son projet) supprime son historique.
+- **Transaction** : `TacheService.changerStatut` porte le `@Transactional` de
+  Spring : le nouveau statut et sa ligne d'historique sont enregistrés ensemble,
+  ou pas du tout en cas d'exception.
+- **Lecture de l'historique** : `findByTacheIdOrderByDateChangementAscIdAsc`,
+  par ordre chronologique ; l'id départage deux changements du même instant.
+  Le service vérifie d'abord que la tâche existe.
 
 ## Non fait et pourquoi
 

@@ -8,9 +8,8 @@ import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
-import jakarta.transaction.Transactional;
-
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -27,7 +26,8 @@ public class TacheService {
     private final UtilisateurService utilisateurService;
     private final ChangementStatutRepository changementStatutRepository;
 
-    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService, ChangementStatutRepository changementStatutRepository) {
+    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
+                        ChangementStatutRepository changementStatutRepository) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
         this.changementStatutRepository = changementStatutRepository;
@@ -102,21 +102,19 @@ public class TacheService {
         return tacheRepository.save(t);
     }
 
-    /** Peut lever TransitionInvalideException (règle du jour 1). Le save envoie l'UPDATE. */
+    /**
+     * Peut lever TransitionInvalideException (règle du jour 1). Un changement effectif
+     * est ajouté à l'historique (US-8) ; le save enregistre la tâche et, par cascade,
+     * ce changement, dans une seule transaction.
+     */
     @Transactional
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
         Statut ancienStatut = t.getStatut();
-
         t.changerStatut(nouveau);
-
         if (ancienStatut != nouveau) {
-            ChangementStatut changement =
-                new ChangementStatut(ancienStatut, nouveau, t);
-
-            t.ajouterChangementStatut(changement);
+            t.ajouterChangementStatut(new ChangementStatut(ancienStatut, nouveau, t));
         }
-
         return tacheRepository.save(t);
     }
 
@@ -144,9 +142,17 @@ public class TacheService {
         return new Statistiques(tacheRepository.findAll());
     }
 
+    /**
+     * Historique d'une tâche, du plus ancien au plus récent changement (US-8).
+     * Lève TacheIntrouvableException si la tâche n'existe pas.
+     */
     public List<ChangementStatut> historique(Long tacheId) {
         trouver(tacheId);
-        return changementStatutRepository
-            .findByTacheIdOrderByDateChangementAsc(tacheId);
+        return changementStatutRepository.findByTacheIdOrderByDateChangementAscIdAsc(tacheId);
+    }
+
+    /** Nombre total de changements enregistrés, toutes tâches confondues. */
+    public long compterChangements() {
+        return changementStatutRepository.count();
     }
 }
