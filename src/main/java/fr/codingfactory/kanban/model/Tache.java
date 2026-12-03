@@ -14,7 +14,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
 import jakarta.persistence.OneToMany;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -31,7 +34,19 @@ import java.util.TreeSet;
  * Elle est mutable (statut, assignation, priorité) : ce ne peut donc pas être un record.
  */
 @Entity
+/*
+ * Bonus N+1 (T-2) : ce qu'une liste de tâches affiche (assigné, projet, étiquettes),
+ * chargé avec les tâches en une seule requête par les méthodes de TacheRepository
+ * annotées @EntityGraph(GRAPHE_COMPLET).
+ */
+@NamedEntityGraph(name = Tache.GRAPHE_COMPLET, attributeNodes = {
+        @NamedAttributeNode("assigne"),
+        @NamedAttributeNode("projet"),
+        @NamedAttributeNode("etiquettes")})
 public class Tache implements Comparable<Tache> {
+
+    /** Nom du graphe d'entité utilisé par TacheRepository (bonus N+1). */
+    public static final String GRAPHE_COMPLET = "Tache.complete";
 
     /**
      * Ordre naturel : priorité décroissante, puis échéance la plus proche
@@ -78,8 +93,13 @@ public class Tache implements Comparable<Tache> {
     @OneToMany(mappedBy = "tache", cascade = CascadeType.ALL,orphanRemoval = true)
     private List<ChangementStatut> historique = new ArrayList<>();
 
-    /** Hibernate remplace ce HashSet par sa propre collection au chargement. */
+    /**
+     * Hibernate remplace ce HashSet par sa propre collection au chargement.
+     * @BatchSize : quand elles ne sont pas jointes (liste paginée), les étiquettes de
+     * plusieurs tâches sont lues ensemble (une requête « in (…) ») et non une par tâche.
+     */
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 50)
     @CollectionTable(name = "tache_etiquettes", joinColumns = @JoinColumn(name = "tache_id"))
     @Column(name = "etiquette", nullable = false)
     private Set<String> etiquettes = new HashSet<>();

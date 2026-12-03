@@ -18,8 +18,8 @@ Les rôles de Product Owner (PO) et de Scrum Master (SM) changent chaque jour :
 
 | Rôle | Mardi | Mercredi | Jeudi   | Vendredi |
 |------|-------|----------|---------|----------|
-| PO   | Loïc  | Charbel  | Sabine  |          |
-| SM   | Loïc  | Charbel  | Dandara |          |
+| PO   | Loïc  | Charbel  | Sabine  | Charbel  |
+| SM   | Loïc  | Charbel  | Dandara | Charbel  |
 
 Mardi, le projet n'avait pas encore commencé : Loïc a animé les exercices du jour.
 
@@ -390,6 +390,48 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   On n'utilise pas le démarrage automatique de Docker par Spring Boot
   (`spring-boot-docker-compose`) : il lancerait PostgreSQL même avec le profil H2.
 
+## Bonus : le problème N+1 et `@EntityGraph` (T-2)
+
+**Le problème.** Lister 24 tâches lançait 29 requêtes SQL : une pour les tâches,
+puis une par tâche pour ses étiquettes (`@ElementCollection(fetch = EAGER)`), et
+une par assigné et par projet différents (`@ManyToOne` est chargé
+immédiatement, mais par une requête séparée). C'est le problème « N+1 » : le
+nombre de requêtes grandit avec le nombre de lignes.
+
+**La correction.** Un graphe d'entité nommé sur `Tache`
+(`@NamedEntityGraph`, `Tache.GRAPHE_COMPLET` : assigné, projet, étiquettes),
+utilisé par les méthodes de liste de `TacheRepository` avec `@EntityGraph`.
+Hibernate ajoute les jointures à la requête et charge tout en une fois.
+La liste paginée (US-11) ne joint que l'assigné et le projet : joindre une
+collection obligerait Hibernate à paginer en mémoire. Ses étiquettes sont lues
+par lot grâce à `@BatchSize(size = 50)` (une requête `in (…)` pour toute la page).
+
+**Mesure** (statistiques Hibernate, nombre de requêtes envoyées à la base) :
+
+| Méthode                              | Démo (4 tâches) | + 20 tâches |
+|--------------------------------------|-----------------|-------------|
+| `lister` (`findAll`)                 | 9 → **1**       | 29 → **1**  |
+| `listerTrie` (`findAll(Sort)`)       | 9 → **1**       | 29 → **1**  |
+| `listerPagine` (5 par page)          | 9 → **1**       | 11 → **2**  |
+| `parStatut` (`findByStatut`)         | 5 → **1**       | 26 → **1**  |
+| `rechercher` (JPQL, sans critère)    | 9 → **1**       | 29 → **1**  |
+| `assigneesA` (`findByAssigneId`)     | 5 → **2**       | 15 → **2**  |
+| `ProjetService.taches` (`findByProjetId`) | 6 → **2**  | 27 → **2**  |
+
+Les deux requêtes restantes de `assigneesA` et `taches` sont voulues : le
+service vérifie d'abord que l'utilisateur ou le projet existe. En page : la
+requête de la page, puis celle des étiquettes, et le `count` du total quand il
+est utile.
+
+**Le voir soi-même.** `show-sql` est activé : au menu, le choix **1** n'affiche
+plus qu'un seul `select … from tache … left join … ` au lieu d'une série de
+`select … from tache_etiquettes where tache_id=?`.
+
+**Un effet de bord corrigé.** Avec le graphe, PostgreSQL refusait la recherche
+quand le mot était absent (`function lower(bytea) does not exist`) : un
+paramètre `null` n'a pas de type, et PostgreSQL le recevait comme du binaire.
+La requête précise le type : `cast(:mot as String)`. H2 n'était pas concerné.
+
 ## Non fait et pourquoi
 
 - **Rôles et droits complets (US-14, Could)** : un rôle « chef de projet » et les
@@ -397,5 +439,9 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   le chef de projet (US-9) comme utilisateurs, sans demander de gestion de
   droits ; seul le rôle administrateur de la US-3 est fait. Le menu par rôle est
   prêt à recevoir d'autres sections.
-
-_À compléter en fin de projet._
+- **Tests automatiques des repositories (US-13, Could)** : pas de tests
+  `@DataJpaTest`. Chaque story a été vérifiée à la main, en lançant l'application
+  sur une base neuve puis sur une base existante, avec H2 et avec PostgreSQL ;
+  la démonstration rejoue ces vérifications à chaque lancement. Des tests
+  automatiques seraient la suite logique, en commençant par la recherche
+  multicritère (US-4) et les statistiques (US-9).
