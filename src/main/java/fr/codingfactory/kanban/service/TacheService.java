@@ -28,11 +28,12 @@ import java.util.Set;
 @Service
 public class TacheService {
 
+    /** Champs de Tache sur lesquels on peut trier (US-11). */
+    private static final Set<String> CHAMPS_TRI_AUTORISES = Set.of("id", "titre", "echeance", "statut");
+
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
     private final ChangementStatutRepository changementStatutRepository;
-
-    private static final Set<String> CHAMPS_TRI_AUTORISES =Set.of("id", "titre", "echeance", "statut");
 
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
                         ChangementStatutRepository changementStatutRepository) {
@@ -59,15 +60,10 @@ public class TacheService {
 
     /** US-11 : liste paginée et triée des tâches. */
     public Page<Tache> listerPagine(int page, int taille,
-                                String champ, Sort.Direction direction) {
-
+                                    String champ, Sort.Direction direction) {
         validerPagination(page, taille);
         validerTri(champ, direction);
-
-        Sort sort = construireTri(champ, direction);
-
-        Pageable pageable = PageRequest.of(page, taille, sort);
-
+        Pageable pageable = PageRequest.of(page, taille, construireTri(champ, direction));
         return tacheRepository.findAll(pageable);
     }
 
@@ -83,22 +79,25 @@ public class TacheService {
         }
     }
 
-private void validerPagination(int page, int taille) {
-    if (page < 0 || taille <= 0) {
-        throw new IllegalArgumentException(
-                "La page doit être >= 0 et la taille > 0");
-    }
-}
-
-private Sort construireTri(String champ, Sort.Direction direction) {
-    Sort sort = Sort.by(direction, champ);
-
-    if (!champ.equals("id")) {
-        sort = sort.and(Sort.by(Sort.Direction.ASC, "id"));
+    private void validerPagination(int page, int taille) {
+        if (page < 0 || taille <= 0) {
+            throw new IllegalArgumentException(
+                    "La page doit être >= 0 et la taille > 0");
+        }
     }
 
-    return sort;
-}
+    /**
+     * Tri demandé, puis par id pour un ordre stable d'une page à l'autre.
+     * nullsLast : les tâches sans échéance arrivent en dernier, sur H2 comme
+     * sur PostgreSQL (par défaut, H2 les mettrait en tête et PostgreSQL à la fin).
+     */
+    private Sort construireTri(String champ, Sort.Direction direction) {
+        Sort sort = Sort.by(new Sort.Order(direction, champ).nullsLast());
+        if (!champ.equals("id")) {
+            sort = sort.and(Sort.by(Sort.Direction.ASC, "id"));
+        }
+        return sort;
+    }
 
     public List<Tache> parStatut(Statut statut) {
         return tacheRepository.findByStatut(statut).stream().sorted().toList();

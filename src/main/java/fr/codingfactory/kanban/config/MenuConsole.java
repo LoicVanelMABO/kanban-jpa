@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Scanner;
 
 /**
@@ -93,32 +94,9 @@ public class MenuConsole implements CommandLineRunner {
 
     /** US-11 : consultation interactive des tâches triées et paginées. */
     private void listerPagine() {
-
-        System.out.println("""
-                Champ de tri :
-                1. Identifiant
-                2. Titre
-                3. Échéance
-                4. Statut
-                """);
-
-        String champ = switch (lire("Votre choix : ")) {
-            case "1" -> "id";
-            case "2" -> "titre";
-            case "3" -> "echeance";
-            case "4" -> "statut";
-            default -> throw new IllegalArgumentException(
-                    "Champ de tri invalide.");
-        };
-
-        Sort.Direction direction = choisir(
-                "Direction",
-                Sort.Direction.values(),
-                Sort.Direction.ASC);
-
-        int taille = Integer.parseInt(
-                lire("Nombre de tâches par page : "));
-
+        String champ = choisirChampTri();
+        Sort.Direction direction = choisir("Direction", Sort.Direction.values(), Sort.Direction.ASC);
+        int taille = lireTaille("Nombre de tâches par page : ");
         int numeroPage = 0;
 
         while (true) {
@@ -148,7 +126,7 @@ public class MenuConsole implements CommandLineRunner {
 
             String choix = lire("Votre choix : ");
 
-            switch (choix.toUpperCase(java.util.Locale.ROOT)) {
+            switch (choix.toUpperCase(Locale.ROOT)) {
 
                 case "N" -> {
                     if (resultat.hasNext()) {
@@ -273,6 +251,44 @@ public class MenuConsole implements CommandLineRunner {
             } catch (DateTimeParseException e) {
                 System.out.println("Date invalide, par exemple " + LocalDate.now().plusDays(7) + ".");
             }
+        }
+    }
+
+    /** Champ de tri de la US-11 ; redemande tant que le numéro est invalide. */
+    private String choisirChampTri() {
+        System.out.println("""
+                Champ de tri :
+                1. Identifiant
+                2. Titre
+                3. Échéance
+                4. Statut""");
+        while (true) {
+            String champ = switch (lire("Votre choix : ")) {
+                case "1" -> "id";
+                case "2" -> "titre";
+                case "3" -> "echeance";
+                case "4" -> "statut";
+                default -> null;
+            };
+            if (champ != null) {
+                return champ;
+            }
+            System.out.println("Entrez un numéro entre 1 et 4.");
+        }
+    }
+
+    /** Taille de page : redemande tant que ce n'est pas un entier strictement positif. */
+    private int lireTaille(String invite) {
+        while (true) {
+            try {
+                int taille = Integer.parseInt(lire(invite));
+                if (taille > 0) {
+                    return taille;
+                }
+            } catch (NumberFormatException e) {
+                // redemandé ci-dessous
+            }
+            System.out.println("Entrez un nombre supérieur à 0, par exemple 5.");
         }
     }
 
