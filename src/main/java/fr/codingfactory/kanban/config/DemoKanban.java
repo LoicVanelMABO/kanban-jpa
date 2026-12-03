@@ -11,7 +11,6 @@ import fr.codingfactory.kanban.service.ProjetService;
 import fr.codingfactory.kanban.service.Statistiques;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.Page;
@@ -35,15 +34,12 @@ public class DemoKanban implements CommandLineRunner {
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
     private final ProjetService projetService;
-    private final int limiteTachesEnCours;
 
     public DemoKanban(TacheService tacheService, UtilisateurService utilisateurService,
-                      ProjetService projetService,
-                      @Value("${kanban.limite-taches-en-cours}") int limiteTachesEnCours) {
+                      ProjetService projetService) {
         this.tacheService = tacheService;
         this.utilisateurService = utilisateurService;
         this.projetService = projetService;
-        this.limiteTachesEnCours = limiteTachesEnCours;
     }
 
     @Override
@@ -90,14 +86,16 @@ public class DemoKanban implements CommandLineRunner {
 
     /** US-10 : atteindre la limite, vérifier les deux refus, puis libérer une place. */
     private void demoLimiteEnCours(Utilisateur utilisateur) {
+        int limiteTachesEnCours = tacheService.getLimiteTachesEnCours();
+        System.out.println("\n--- Limite de tâches en cours par personne (" + limiteTachesEnCours + ") ---");
         long dejaEnCours = tacheService.assigneesA(utilisateur.getId()).stream()
                 .filter(tache -> tache.getStatut() == Statut.EN_COURS)
                 .count();
         if (dejaEnCours >= limiteTachesEnCours) {
+            System.out.println(utilisateur.getNom() + " est déjà à la limite : démonstration ignorée.");
             return;
         }
 
-        System.out.println("\n--- Limite de tâches en cours par personne ---");
         List<Tache> temporaires = new ArrayList<>();
         try {
             for (long nombre = dejaEnCours; nombre < limiteTachesEnCours; nombre++) {

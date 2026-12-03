@@ -49,7 +49,16 @@ public class TacheService {
         this.utilisateurService = utilisateurService;
         this.commentaireRepository = commentaireRepository;
         this.changementStatutRepository = changementStatutRepository;
+        if (limiteTachesEnCours < 1) {
+            throw new IllegalStateException("kanban.limite-taches-en-cours doit valoir au moins 1"
+                    + " (valeur lue : " + limiteTachesEnCours + ")");
+        }
         this.limiteTachesEnCours = limiteTachesEnCours;
+    }
+
+    /** US-10 : nombre maximal de tâches EN_COURS par personne (application.properties). */
+    public int getLimiteTachesEnCours() {
+        return limiteTachesEnCours;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -220,6 +229,10 @@ public class TacheService {
         return tacheRepository.save(t);
     }
 
+    /**
+     * US-10 : refuse une tâche EN_COURS de plus si l'utilisateur a déjà atteint la limite.
+     * Le compte est fait en base par une requête dérivée (countByAssigneIdAndStatut).
+     */
     private void verifierPlaceEnCours(Utilisateur utilisateur) {
         long nombreEnCours = tacheRepository.countByAssigneIdAndStatut(
                 utilisateur.getId(), Statut.EN_COURS);

@@ -38,6 +38,12 @@ suivants, elles sont relues depuis la base :
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
 
+Une personne a au plus 3 tâches EN_COURS (US-10). La limite se règle dans
+`application.properties` (`kanban.limite-taches-en-cours`, au moins 1) ou au
+lancement :
+
+    mvn spring-boot:run -Dspring-boot.run.arguments=--kanban.limite-taches-en-cours=5
+
 ### Avec PostgreSQL (profil `postgres`, Docker)
 
 Par défaut, l'application utilise H2. Le profil `postgres` la fait tourner sur
@@ -219,6 +225,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-6 | Commenter une tâche                     | Should   | Terminée |
 | US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
+| US-10 | Limiter les tâches en cours par personne | Could  | Terminée |
 | US-11 | Trier et paginer les listes            | Could    | Terminée |
 | US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
@@ -285,6 +292,17 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   ses commentaires. Pas de `ALL` : un commentaire est enregistré par son propre
   repository, pas par le `save` de la tâche ; la liste n'a donc pas de getter
   et n'est jamais lue (elle est LAZY).
+- **Limite de tâches en cours (US-10)** : la limite vient de `application.properties`
+  (`@Value` dans `TacheService`) et est comptée en base par la requête dérivée
+  `countByAssigneIdAndStatut`. Elle est vérifiée dans le service à deux moments :
+  quand une tâche assignée passe EN_COURS (`changerStatut`) et quand on assigne
+  une tâche déjà EN_COURS à quelqu'un d'autre (`assigner`). Un dépassement lève
+  `LimiteTachesEnCoursException`, affichée par le menu. Une valeur inférieure à 1
+  empêche le démarrage, avec un message qui nomme la propriété.
+- **Limite connue (US-10)** : le compte puis l'enregistrement ne sont pas
+  atomiques ; deux démarrages exactement simultanés pour la même personne
+  pourraient dépasser la limite. Ça n'arrive pas avec un seul menu console ; il
+  faudrait sinon un verrou en base.
 - **Tri dynamique (US-11)** : `TacheService.listerTrie` utilise `Sort` de
   Spring Data et la méthode `findAll(Sort)` héritée de `JpaRepository`.
   Le tri est directement effectué en base de données (`ORDER BY`), sans
