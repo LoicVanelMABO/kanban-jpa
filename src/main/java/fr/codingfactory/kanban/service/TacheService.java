@@ -8,12 +8,18 @@ import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Logique métier des tâches : c'est la seule classe qui manipule le repository.
@@ -26,6 +32,8 @@ public class TacheService {
     private final UtilisateurService utilisateurService;
     private final ChangementStatutRepository changementStatutRepository;
 
+    private static final Set<String> CHAMPS_TRI_AUTORISES =Set.of("id", "titre", "echeance", "statut");
+
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
                         ChangementStatutRepository changementStatutRepository) {
         this.tacheRepository = tacheRepository;
@@ -37,6 +45,60 @@ public class TacheService {
     public List<Tache> lister() {
         return tacheRepository.findAll().stream().sorted().toList();
     }
+
+    /** US-11 : liste des tâches avec un tri dynamique. */
+    public List<Tache> listerTrie(String champ, Sort.Direction direction) {
+        validerTri(champ, direction);
+        return tacheRepository.findAll(construireTri(champ, direction));
+    }
+
+    /** US-11 : liste paginée des tâches, triées par identifiant. */
+    public Page<Tache> listerPagine(int page, int taille) {
+        return listerPagine(page, taille, "id", Sort.Direction.ASC);
+    }
+
+    /** US-11 : liste paginée et triée des tâches. */
+    public Page<Tache> listerPagine(int page, int taille,
+                                String champ, Sort.Direction direction) {
+
+        validerPagination(page, taille);
+        validerTri(champ, direction);
+
+        Sort sort = construireTri(champ, direction);
+
+        Pageable pageable = PageRequest.of(page, taille, sort);
+
+        return tacheRepository.findAll(pageable);
+    }
+
+    private void validerTri(String champ, Sort.Direction direction) {
+        if (champ == null || direction == null) {
+            throw new IllegalArgumentException(
+                    "Champ et direction de tri doivent être non nuls");
+        }
+
+        if (!CHAMPS_TRI_AUTORISES.contains(champ)) {
+            throw new IllegalArgumentException(
+                    "Champ de tri invalide : " + champ);
+        }
+    }
+
+private void validerPagination(int page, int taille) {
+    if (page < 0 || taille <= 0) {
+        throw new IllegalArgumentException(
+                "La page doit être >= 0 et la taille > 0");
+    }
+}
+
+private Sort construireTri(String champ, Sort.Direction direction) {
+    Sort sort = Sort.by(direction, champ);
+
+    if (!champ.equals("id")) {
+        sort = sort.and(Sort.by(Sort.Direction.ASC, "id"));
+    }
+
+    return sort;
+}
 
     public List<Tache> parStatut(Statut statut) {
         return tacheRepository.findByStatut(statut).stream().sorted().toList();
