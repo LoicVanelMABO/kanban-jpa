@@ -10,6 +10,8 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -60,6 +62,7 @@ public class MenuConsole implements CommandLineRunner {
                     3. Changer le statut d'une tâche
                     4. Rechercher des tâches
                     5. Historique d'une tâche
+                    6. Trier et paginer les tâches
                     0. Quitter""");
             String choix = lire("Votre choix : ");
             try {
@@ -69,8 +72,9 @@ public class MenuConsole implements CommandLineRunner {
                     case "3" -> changerStatut();
                     case "4" -> rechercher();
                     case "5" -> historique(lireId("Numéro de la tâche : "));
+                    case "6" -> listerPagine();
                     case "0" -> { return; }
-                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 5.");
+                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 6.");
                 }
             } catch (KanbanException e) {
                 System.out.println("Refusé : " + e.getMessage());
@@ -85,6 +89,90 @@ public class MenuConsole implements CommandLineRunner {
 
     private void lister() {
         afficher(tacheService.lister());
+    }
+
+    /** US-11 : consultation interactive des tâches triées et paginées. */
+    private void listerPagine() {
+
+        System.out.println("""
+                Champ de tri :
+                1. Identifiant
+                2. Titre
+                3. Échéance
+                4. Statut
+                """);
+
+        String champ = switch (lire("Votre choix : ")) {
+            case "1" -> "id";
+            case "2" -> "titre";
+            case "3" -> "echeance";
+            case "4" -> "statut";
+            default -> throw new IllegalArgumentException(
+                    "Champ de tri invalide.");
+        };
+
+        Sort.Direction direction = choisir(
+                "Direction",
+                Sort.Direction.values(),
+                Sort.Direction.ASC);
+
+        int taille = Integer.parseInt(
+                lire("Nombre de tâches par page : "));
+
+        int numeroPage = 0;
+
+        while (true) {
+
+            Page<Tache> resultat = tacheService.listerPagine(
+                    numeroPage, taille, champ, direction);
+
+            if (resultat.isEmpty()) {
+                System.out.println("Aucune tâche.");
+                return;
+            }
+
+            System.out.println("\n--- Page "
+                    + (resultat.getNumber() + 1)
+                    + "/" + resultat.getTotalPages() + " ---");
+
+            System.out.println("Nombre total de tâches : "
+                    + resultat.getTotalElements());
+
+            afficher(resultat.getContent());
+
+            System.out.println("""
+                    N. Page suivante
+                    P. Page précédente
+                    Q. Retour au menu
+                    """);
+
+            String choix = lire("Votre choix : ");
+
+            switch (choix.toUpperCase(java.util.Locale.ROOT)) {
+
+                case "N" -> {
+                    if (resultat.hasNext()) {
+                        numeroPage++;
+                    } else {
+                        System.out.println("Vous êtes sur la dernière page.");
+                    }
+                }
+
+                case "P" -> {
+                    if (resultat.hasPrevious()) {
+                        numeroPage--;
+                    } else {
+                        System.out.println("Vous êtes sur la première page.");
+                    }
+                }
+
+                case "Q" -> {
+                    return;
+                }
+
+                default -> System.out.println("Choix invalide.");
+            }
+        }
     }
 
     private void creer() {

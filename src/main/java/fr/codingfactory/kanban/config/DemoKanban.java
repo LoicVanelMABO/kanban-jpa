@@ -12,6 +12,8 @@ import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -24,6 +26,8 @@ import java.util.List;
 @Component
 @Order(1)
 public class DemoKanban implements CommandLineRunner {
+
+    private static final String CHAMP_TRI_TITRE = "titre";
 
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
@@ -70,6 +74,7 @@ public class DemoKanban implements CommandLineRunner {
         demoRecherche();
         demoProjets();
         demoHistorique();
+        demoPagination();
         System.out.println();
     }
 
@@ -191,6 +196,72 @@ public class DemoKanban implements CommandLineRunner {
         } catch (KanbanException e) {
             System.out.println("Refusé : " + e.getMessage());
         }
+    }
+
+    /** US-11 : tri dynamique et pagination des tâches. */
+    private void demoPagination() {
+
+        System.out.println("\n=== US-11 : Tri et pagination ===");
+
+        System.out.println("\n--- Tri par titre ASC ---");
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.ASC)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Tri par titre DESC ---");
+        tacheService.listerTrie(CHAMP_TRI_TITRE, Sort.Direction.DESC)
+                .forEach(System.out::println);
+
+        System.out.println("\n--- Pagination : 2 tâches par page ---");
+
+        Page<Tache> page = tacheService.listerPagine(0, 2);
+
+        System.out.println("Nombre total de tâches : "
+                + page.getTotalElements());
+
+        System.out.println("Nombre total de pages : "
+                + page.getTotalPages());
+
+        for (int i = 0; i < page.getTotalPages(); i++) {
+
+            Page<Tache> resultat = tacheService.listerPagine(
+                    i, 2, CHAMP_TRI_TITRE, Sort.Direction.ASC);
+
+            System.out.println("\nPage " + (i + 1)
+                    + "/" + resultat.getTotalPages());
+
+            resultat.getContent().forEach(System.out::println);
+        }
+
+        System.out.println("\n--- Page inexistante ---");
+
+        Page<Tache> pageVide = tacheService.listerPagine(
+                page.getTotalPages(), 2);
+
+        System.out.println("Page vide : " + pageVide.isEmpty());
+
+        System.out.println("\n--- Champ de tri invalide ---");
+
+        try {
+            tacheService.listerTrie("inconnu", Sort.Direction.ASC);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("\n--- Pagination invalide ---");
+
+        try {
+            tacheService.listerPagine(-1, 2);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        try {
+            tacheService.listerPagine(0, 0);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("\n=== Fin de la démonstration US-11 ===");
     }
 
     /** Range les tâches de démonstration dans deux projets (une seule fois). */

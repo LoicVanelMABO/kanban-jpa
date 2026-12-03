@@ -68,18 +68,53 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
     3. Changer le statut d'une tâche
     4. Rechercher des tâches
     5. Historique d'une tâche
+    6. Trier et paginer les tâches
     0. Quitter
 
 - Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
   proposée. Pour le statut, la valeur proposée est la colonne suivante.
 - Après un changement de statut, le menu affiche l'historique de la tâche
   (US-8) ; le choix **5** l'affiche pour n'importe quelle tâche.
+- Le choix **6** permet de trier et paginer les tâches (US-11) selon
+  l'identifiant, le titre, l'échéance ou le statut, dans l'ordre croissant
+  (ASC) ou décroissant (DESC).
 - Une erreur métier (transition interdite, tâche inconnue) ou une saisie
   invalide affiche un message, et le menu continue.
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
   ou modifié est retrouvé au lancement suivant.
 - Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
   menu ; pour une démo plus lisible : `mvn spring-boot:run -Dspring-boot.run.arguments=--spring.jpa.show-sql=false`.
+
+### Tri et pagination (US-11)
+
+Le choix **6** propose les critères de tri suivants :
+
+    Champ de tri :
+    1. Identifiant
+    2. Titre
+    3. Échéance
+    4. Statut
+
+L'utilisateur choisit ensuite la direction du tri (ASC ou DESC) et le
+nombre de tâches à afficher par page.
+
+Exemple : tri par titre croissant, avec deux tâches par page.
+
+    --- Page 1/2 ---
+    Nombre total de tâches : 4
+    #2 [CRITIQUE] Créer la base de données (EN_COURS)
+    #10 [HAUTE] Démonstration historique US-8 (TERMINEE)
+
+    N. Page suivante
+    P. Page précédente
+    Q. Retour au menu
+
+- **N** : accéder à la page suivante.
+- **P** : revenir à la page précédente.
+- **Q** : retourner au menu principal.
+
+La navigation est limitée à la première et à la dernière page.
+Une taille de page nulle, négative ou non numérique est refusée.
 
 ## Console H2
 
@@ -148,8 +183,9 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
-| US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
+| US-7 | Piloter le Kanban depuis un menu console | Should  | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
+| US-11 | Trier et paginer les listes            | Could    | En revue |
 | US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
 ## Choix de conception
@@ -181,7 +217,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   `Projet` n'expose donc pas de getter pour elle.
 - **Menu console** (`MenuConsole`) : un second `CommandLineRunner`, ordonné après
   la démonstration (`@Order(1)` puis `@Order(2)`), qui n'appelle que les
-  services. Chaque choix est exécuté dans un `try/catch (KanbanException)`.
+  services. Chaque choix est exécuté dans un `try/catch (KanbanException`.
   « Quitter » appelle `SpringApplication.exit` : sans cela, le serveur web de la
   console H2 garderait l'application en vie. La fin de l'entrée standard vaut
   « Quitter », ce qui permet de tester le menu avec une entrée redirigée.
@@ -203,6 +239,38 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 - **Lecture de l'historique** : `findByTacheIdOrderByDateChangementAscIdAsc`,
   par ordre chronologique ; l'id départage deux changements du même instant.
   Le service vérifie d'abord que la tâche existe.
+- **Tri dynamique (US-11)** : `TacheService.listerTrie` utilise `Sort` de
+  Spring Data et la méthode `findAll(Sort)` héritée de `JpaRepository`.
+  Le tri est directement effectué en base de données (`ORDER BY`), sans
+  retrier les résultats en Java.
+- **Pagination (US-11)** : `TacheService.listerPagine` utilise `Pageable`
+  et `PageRequest.of` avec la méthode `findAll(Pageable)`. Le résultat
+  `Page<Tache>` contient les tâches de la page, le nombre total de tâches
+  et le nombre total de pages. Les clauses SQL `OFFSET` et `FETCH FIRST`
+  limitent les résultats récupérés depuis la base.
+- **Surcharge de méthode** : `listerPagine(page, taille)` utilise par défaut
+  un tri par identifiant croissant. La surcharge
+  `listerPagine(page, taille, champ, direction)` permet de choisir
+  dynamiquement le critère et la direction du tri. La méthode `lister()`
+  conserve son comportement initial.
+- **Ordre de tri stable** : un tri secondaire par identifiant croissant
+  départage les tâches ayant la même valeur pour le critère principal,
+  garantissant un ordre déterministe entre les pages tant que les données
+  ne changent pas.
+- **Validation des paramètres** : les champs de tri autorisés sont définis
+  dans un `Set<String>` (`id`, `titre`, `echeance`, `statut`). La direction
+  ne peut pas être nulle, le numéro de page doit être supérieur ou égal à
+  zéro et la taille strictement positive. Les méthodes privées `validerTri`,
+  `validerPagination` et `construireTri` centralisent les contrôles et la
+  construction du tri.
+- **Navigation paginée** : `MenuConsole` utilise `hasNext()` et
+  `hasPrevious()` pour empêcher la navigation au-delà des pages disponibles.
+  Les indices de page commencent à zéro dans Spring Data, mais l'affichage
+  utilisateur commence à un.
+- **Démonstration US-11** : `DemoKanban.demoPagination()` présente le tri
+  croissant et décroissant, la pagination, la combinaison des deux,
+  une page inexistante et le refus des paramètres invalides.
+  Aucune nouvelle entité, table ou méthode de repository n'est nécessaire.
 
 - **Deux bases, un seul code (US-12)** : `application-postgres.properties` ne
   remplace que l'URL, l'utilisateur et le mot de passe ; Spring Boot choisit le
