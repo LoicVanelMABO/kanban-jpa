@@ -1,6 +1,7 @@
 package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
+import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
@@ -12,6 +13,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +27,8 @@ import java.util.Scanner;
 @Component
 @Order(2)
 public class MenuConsole implements CommandLineRunner {
+
+    private static final DateTimeFormatter DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     private final TacheService tacheService;
     private final ConfigurableApplicationContext contexte;
@@ -55,6 +59,7 @@ public class MenuConsole implements CommandLineRunner {
                     2. Créer une tâche
                     3. Changer le statut d'une tâche
                     4. Rechercher des tâches
+                    5. Historique d'une tâche
                     0. Quitter""");
             String choix = lire("Votre choix : ");
             try {
@@ -63,8 +68,9 @@ public class MenuConsole implements CommandLineRunner {
                     case "2" -> creer();
                     case "3" -> changerStatut();
                     case "4" -> rechercher();
+                    case "5" -> historique(lireId("Numéro de la tâche : "));
                     case "0" -> { return; }
-                    default -> System.out.println("Choix inconnu : tapez 0, 1, 2, 3 ou 4.");
+                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 5.");
                 }
             } catch (KanbanException e) {
                 System.out.println("Refusé : " + e.getMessage());
@@ -104,6 +110,20 @@ public class MenuConsole implements CommandLineRunner {
         Statut suivant = actuel == Statut.TERMINEE ? null : Statut.values()[actuel.ordinal() + 1];
         Statut nouveau = choisir("Nouveau statut", Statut.values(), suivant);
         System.out.println("Enregistré : " + tacheService.changerStatut(tache.getId(), nouveau));
+        historique(tache.getId());
+    }
+
+    /** Historique des statuts (US-8) ; lève TacheIntrouvableException si la tâche n'existe pas. */
+    private void historique(Long id) {
+        List<ChangementStatut> changements = tacheService.historique(id);
+        System.out.println("Historique de la tâche #" + id + " :");
+        if (changements.isEmpty()) {
+            System.out.println("  aucun changement de statut");
+        }
+        for (ChangementStatut c : changements) {
+            System.out.println("  " + c.getDateChangement().format(DATE_HEURE) + "  "
+                    + c.getAncienStatut() + " -> " + c.getNouveauStatut());
+        }
     }
 
     private void rechercher() {

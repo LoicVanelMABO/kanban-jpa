@@ -1,6 +1,7 @@
 package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
+import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Projet;
 import fr.codingfactory.kanban.model.Statut;
@@ -15,6 +16,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Scénario de démonstration, exécuté une fois après le démarrage,
@@ -68,6 +70,7 @@ public class DemoKanban implements CommandLineRunner {
 
         demoRecherche();
         demoProjets();
+        demoHistorique();
         System.out.println();
     }
 
@@ -146,6 +149,149 @@ public class DemoKanban implements CommandLineRunner {
         } catch (KanbanException e) {
             System.out.println("Refusé : " + e.getMessage());
         }
+    }
+
+    /** US-8 : historique des changements de statut. */
+    private void demoHistorique() {
+
+        System.out.println("\n=== US-8 : Historique des changements de statut ===");
+
+        String titre = "Démonstration historique US-8";
+
+        // Retrouver ou créer la tâche de démonstration
+        Tache tache = tacheService
+                .rechercher(null, null, null, titre, null)
+                .stream()
+                .filter(t -> t.getTitre().equals(titre))
+                .findFirst()
+                .orElseGet(() -> tacheService.creer(
+                        titre,
+                        "Vérification des changements de statut",
+                        Priorite.HAUTE,
+                        null
+                ));
+
+        Long id = tache.getId();
+
+        System.out.println("Tâche concernée : " + tache);
+
+        // Effectuer les transitions selon le statut actuel
+        // pour éviter de répéter les changements au redémarrage
+        if (tache.getStatut() == Statut.A_FAIRE) {
+            tache = tacheService.changerStatut(id, Statut.EN_COURS);
+            System.out.println("Transition vers EN_COURS");
+        }
+
+        if (tache.getStatut() == Statut.EN_COURS) {
+            tache = tacheService.changerStatut(id, Statut.EN_REVUE);
+            System.out.println("Transition vers EN_REVUE");
+        }
+
+        if (tache.getStatut() == Statut.EN_REVUE) {
+            tache = tacheService.changerStatut(id, Statut.TERMINEE);
+            System.out.println("Transition vers TERMINEE");
+        }
+
+        // Afficher l'historique complet
+        System.out.println("\n--- Historique de la tâche #" + id + " ---");
+
+        List<ChangementStatut> historique = tacheService.historique(id);
+
+        historique.forEach(System.out::println);
+
+        System.out.println("Nombre de changements : " + historique.size());
+
+        // Tester un changement vers le même statut
+        System.out.println("\n--- Test : statut identique ---");
+
+        int nombreAvant = tacheService.historique(id).size();
+
+        tacheService.changerStatut(id, Statut.TERMINEE);
+
+        int nombreApres = tacheService.historique(id).size();
+
+        System.out.println("Avant : " + nombreAvant);
+        System.out.println("Après : " + nombreApres);
+        System.out.println("Test réussi : " + (nombreAvant == nombreApres));
+
+        // Tester une transition interdite
+        System.out.println("\n--- Test : transition interdite ---");
+
+        try {
+            tacheService.changerStatut(id, Statut.A_FAIRE);
+            System.out.println("ÉCHEC : la transition aurait dû être refusée");
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("Historique inchangé : "
+                + (nombreApres == tacheService.historique(id).size()));
+
+        // Tester la consultation d'une tâche inexistante
+        System.out.println("\n--- Test : historique d'une tâche inconnue ---");
+
+        try {
+            tacheService.historique(-1L);
+            System.out.println("ÉCHEC : une exception était attendue");
+        } catch (KanbanException e) {
+            System.out.println("Refusé : " + e.getMessage());
+        }
+
+        System.out.println("\n--- Test : suppression en cascade ---");
+
+        // Créer une tâche temporaire
+        Tache temporaire = tacheService.creer(
+                "Test cascade US-8",
+                null,
+                Priorite.BASSE,
+                null
+        );
+
+        Long temporaireId = temporaire.getId();
+
+        // Générer deux changements de statut
+        tacheService.changerStatut(temporaireId, Statut.EN_COURS);
+        tacheService.changerStatut(temporaireId, Statut.EN_REVUE);
+
+        System.out.println("ID tâche temporaire : " + temporaireId);
+
+        System.out.println("Historique avant suppression : "
+                + tacheService.historique(temporaireId).size());
+
+        // Supprimer la tâche
+        tacheService.supprimer(temporaireId);
+
+        System.out.println("Tâche temporaire supprimée.");
+
+        System.out.println("\n--- Test : cascade depuis un projet ---");
+
+        Projet projetTest = projetService.creer("Test projet US-8");
+
+        Tache tacheTest = tacheService.creer(
+                "Test historique projet US-8",
+                null,
+                Priorite.BASSE,
+                null
+        );
+
+        Long tacheTestId = tacheTest.getId();
+
+        projetService.ajouterTache(projetTest.getId(), tacheTestId);
+
+        tacheService.changerStatut(tacheTestId, Statut.EN_COURS);
+        tacheService.changerStatut(tacheTestId, Statut.EN_REVUE);
+
+        System.out.println("ID projet temporaire : " + projetTest.getId());
+        System.out.println("ID tâche temporaire : " + tacheTestId);
+
+        System.out.println("Historique avant suppression : "
+                + tacheService.historique(tacheTestId).size());
+
+        projetService.supprimer(projetTest.getId());
+
+        System.out.println("Projet temporaire supprimé.");
+                
+        System.out.println("\n=== Fin de la démonstration US-8 ===");
     }
 
     /** Range les tâches de démonstration dans deux projets (une seule fois). */

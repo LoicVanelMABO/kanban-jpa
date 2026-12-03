@@ -34,7 +34,7 @@ Le scénario de `DemoKanban` s'affiche dans la console. Au premier lancement, la
 base est vide et les données de démonstration sont créées ; aux lancements
 suivants, elles sont relues depuis la base :
 
-    === Au démarrage : 3 tâche(s) enregistrée(s) ===
+    === Au démarrage : 4 tâche(s) enregistrée(s) ===
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
 
@@ -47,10 +47,13 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
     2. Créer une tâche
     3. Changer le statut d'une tâche
     4. Rechercher des tâches
+    5. Historique d'une tâche
     0. Quitter
 
 - Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
   proposée. Pour le statut, la valeur proposée est la colonne suivante.
+- Après un changement de statut, le menu affiche l'historique de la tâche
+  (US-8) ; le choix **5** l'affiche pour n'importe quelle tâche.
 - Une erreur métier (transition interdite, tâche inconnue) ou une saisie
   invalide affiche un message, et le menu continue.
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
@@ -69,14 +72,15 @@ Pendant que l'application tourne : <http://localhost:8080/h2-console>
 | Password  | _(vide)_                     |
 
 Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
-`SELECT * FROM UTILISATEUR`.
+`SELECT * FROM UTILISATEUR`, `SELECT * FROM PROJET`,
+`SELECT * FROM CHANGEMENT_STATUT ORDER BY DATE_CHANGEMENT ASC`.
 
 ## Organisation du code
 
     config/       DemoKanban (scénario de démonstration, exécuté au démarrage), MenuConsole (menu)
     service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
-    repository/   TacheRepository, UtilisateurRepository, ProjetRepository (interfaces Spring Data JPA)
-    model/        Tache, Utilisateur, Projet (entités), Statut, Priorite (enums)
+    repository/   TacheRepository, UtilisateurRepository, ProjetRepository, ChangementStatutRepository
+    model/        Tache, Utilisateur, Projet, ChangementStatut (entités), Statut, Priorite (enums)
     exception/    exceptions métier (KanbanException et ses sous-classes)
 
 Seuls les services utilisent les repositories ; les règles métier restent dans
@@ -88,13 +92,21 @@ les entités et les services.
 UTILISATEUR                 TACHE                          TACHE_ETIQUETTES
 -----------                 -----                          ----------------
 id (PK)        <──┐         id (PK)              <──────── tache_id (FK)
-nom                └─────── assigne_id (FK, null)          etiquette
-email (unique)        ┌──── projet_id  (FK, null)
+nom               └──────── assigne_id (FK, null)          etiquette
+email (unique)        ┌──── projet_id (FK, null)
                       │     titre (100)
 PROJET                │     description (1000)
-------                │     statut   (texte, enum)
+------                │     statut (texte, enum)
 id (PK)        <──────┘     priorite (texte, enum)
 nom (100)                   echeance (date, null)
+
+TACHE                       CHANGEMENT_STATUT
+-----                       -----------------
+id (PK)        <─────────── tache_id (FK, obligatoire)
+                            id (PK)
+                            ancien_statut (texte, enum)
+                            nouveau_statut (texte, enum)
+                            date_changement (timestamp)
 ```
 
 - `Tache.assigne` : `@ManyToOne` vers `Utilisateur` → colonne `assigne_id`.
@@ -102,6 +114,10 @@ nom (100)                   echeance (date, null)
   propriétaire ; `Projet.taches` est le côté inverse (`@OneToMany(mappedBy = "projet")`).
 - `Tache.etiquettes` : `@ElementCollection` → table `tache_etiquettes`.
 - Enums stockés en texte (`EnumType.STRING`), ids générés par la base (`IDENTITY`).
+- `ChangementStatut.tache` : `@ManyToOne` vers `Tache` → colonne `tache_id`.
+  C'est le côté propriétaire ; `Tache.historique` est le côté inverse
+  (`@OneToMany(mappedBy = "tache")`). La suppression d'une tâche entraîne
+  la suppression de son historique.
 
 ## User stories
 
@@ -113,6 +129,7 @@ nom (100)                   echeance (date, null)
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
 | US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
+| US-8 | Historique des changements de statut    | Should   | Terminée |
 
 ## Choix de conception
 
@@ -150,6 +167,36 @@ nom (100)                   echeance (date, null)
 - **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
   `findByTitreContainingIgnoreCase`, `countByStatut`,
   `UtilisateurRepository.findByEmailIgnoreCase`.
+  - **Historique des changements de statut (US-8)** : chaque changement
+  effectif génère une entité `ChangementStatut` contenant l'ancien statut,
+  le nouveau statut, la tâche concernée et la date du changement
+  (`LocalDateTime.now()`). Une transition interdite ou un changement
+  vers un statut identique ne génère aucun nouvel enregistrement.
+  L'historique ne possède pas de setters afin de préserver les événements
+  passés.
+
+- **Relation bidirectionnelle et cascade** : `ChangementStatut.tache`
+  porte la relation `@ManyToOne`, tandis que `Tache.historique` utilise
+  `@OneToMany` avec `cascade = ALL` et `orphanRemoval = true`.
+  La méthode `ajouterChangementStatut` maintient la cohérence de la
+  relation. La sauvegarde d'une tâche propage la persistance de ses
+  nouveaux changements. La suppression d'une tâche ou de son projet
+  supprime également son historique.
+
+- **Transactions** : `TacheService.changerStatut` utilise `@Transactional`
+  afin que la modification du statut et l'enregistrement de son historique
+  appartiennent à une même transaction. En cas d'exception non vérifiée,
+  les modifications sont annulées.
+
+- **Consultation de l'historique** :
+  `ChangementStatutRepository.findByTacheIdOrderByDateChangementAsc`
+  permet de récupérer les changements d'une tâche dans l'ordre
+  chronologique. Le service vérifie préalablement l'existence de la tâche.
+
+- **Démonstration US-8** : `DemoKanban.demoHistorique()` présente
+  les changements successifs d'une tâche, l'affichage de son historique,
+  le refus des transitions interdites, l'absence de doublon lors d'un
+  changement vers le même statut et les suppressions en cascade.
 
 ## Non fait et pourquoi
 
