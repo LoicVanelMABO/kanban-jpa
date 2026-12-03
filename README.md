@@ -38,6 +38,26 @@ suivants, elles sont relues depuis la base :
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
 
+## Menu console
+
+Après la démonstration, un menu permet de piloter le Kanban au clavier :
+
+    ===== Menu Kanban =====
+    1. Lister les tâches
+    2. Créer une tâche
+    3. Changer le statut d'une tâche
+    4. Rechercher des tâches
+    0. Quitter
+
+- Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
+  proposée. Pour le statut, la valeur proposée est la colonne suivante.
+- Une erreur métier (transition interdite, tâche inconnue) ou une saisie
+  invalide affiche un message, et le menu continue.
+- **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
+  ou modifié est retrouvé au lancement suivant.
+- Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
+  menu ; pour une démo plus lisible : `mvn spring-boot:run -Dspring-boot.run.arguments=--spring.jpa.show-sql=false`.
+
 ## Console H2
 
 Pendant que l'application tourne : <http://localhost:8080/h2-console>
@@ -53,7 +73,7 @@ Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
 
 ## Organisation du code
 
-    config/       DemoKanban (scénario de démonstration, exécuté au démarrage)
+    config/       DemoKanban (scénario de démonstration, exécuté au démarrage), MenuConsole (menu)
     service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
     repository/   TacheRepository, UtilisateurRepository, ProjetRepository (interfaces Spring Data JPA)
     model/        Tache, Utilisateur, Projet (entités), Statut, Priorite (enums)
@@ -92,6 +112,7 @@ nom (100)                   echeance (date, null)
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
+| US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
 
 ## Choix de conception
 
@@ -120,6 +141,12 @@ nom (100)                   echeance (date, null)
   `TacheRepository.findByProjetId` et non `projet.getTaches()` : cette liste est
   chargée tardivement (LAZY) et sa lecture échouerait hors d'une transaction.
   `Projet` n'expose donc pas de getter pour elle.
+- **Menu console** (`MenuConsole`) : un second `CommandLineRunner`, ordonné après
+  la démonstration (`@Order(1)` puis `@Order(2)`), qui n'appelle que les
+  services. Chaque choix est exécuté dans un `try/catch (KanbanException)`.
+  « Quitter » appelle `SpringApplication.exit` : sans cela, le serveur web de la
+  console H2 garderait l'application en vie. La fin de l'entrée standard vaut
+  « Quitter », ce qui permet de tester le menu avec une entrée redirigée.
 - **Requêtes dérivées** pour les cas simples : `findByStatut`, `findByAssigneId`,
   `findByTitreContainingIgnoreCase`, `countByStatut`,
   `UtilisateurRepository.findByEmailIgnoreCase`.
