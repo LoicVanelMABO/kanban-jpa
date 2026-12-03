@@ -1,10 +1,12 @@
 package fr.codingfactory.kanban.service;
 
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
+import fr.codingfactory.kanban.model.Commentaire;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
 import org.springframework.stereotype.Service;
 
@@ -21,10 +23,13 @@ public class TacheService {
 
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
+    private final CommentaireRepository commentaireRepository;
 
-    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService) {
+    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
+                        CommentaireRepository commentaireRepository) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
+        this.commentaireRepository = commentaireRepository;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -38,6 +43,20 @@ public class TacheService {
 
     public Tache trouver(Long id) {
         return tacheRepository.findById(id).orElseThrow(() -> new TacheIntrouvableException(id));
+    }
+
+    /** Enregistre un commentaire daté du jour pour une tâche et un auteur existants. */
+    public Commentaire ajouterCommentaire(Long tacheId, Long auteurId, String texte) {
+        Tache tache = trouver(tacheId);
+        Utilisateur auteur = utilisateurService.trouver(auteurId);
+        Commentaire commentaire = new Commentaire(auteur, tache, LocalDate.now(), texte);
+        return commentaireRepository.save(commentaire);
+    }
+
+    /** Renvoie les commentaires d'une tâche. Lève une exception si la tâche est introuvable. */
+    public List<Commentaire> listerCommentaires(Long tacheId) {
+        trouver(tacheId);
+        return commentaireRepository.findByTache_Id(tacheId);
     }
 
     /**

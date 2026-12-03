@@ -1,6 +1,7 @@
 package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
+import fr.codingfactory.kanban.model.Commentaire;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Projet;
 import fr.codingfactory.kanban.model.Statut;
@@ -66,7 +67,28 @@ public class DemoKanban implements CommandLineRunner {
 
         demoRecherche();
         demoProjets();
+        demoCommentaires();
         System.out.println();
+    }
+
+    /** US-6 : ajouter et lister les commentaires, puis vérifier leur suppression avec la tâche. */
+    private void demoCommentaires() {
+        utilisateurService.trouverParEmail("alice@kanban.fr").ifPresent(alice -> {
+            System.out.println("\n--- Commentaires d'une tâche ---");
+            Tache temporaire = tacheService.creer("Démonstration des commentaires",
+                    null, Priorite.BASSE, null);
+            tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(),
+                    "La tâche est prête à être relue.");
+
+            for (Commentaire commentaire : tacheService.listerCommentaires(temporaire.getId())) {
+                System.out.println(commentaire.getDate() + " - " + commentaire.getAuteur().getNom()
+                        + " : " + commentaire.getTexte());
+            }
+
+            // La suppression de la tâche entraîne celle de son commentaire.
+            tacheService.supprimer(temporaire.getId());
+            System.out.println("Tâche temporaire supprimée.");
+        });
     }
 
     /** US-2 : modifier, supprimer, et refuser une tâche inconnue. */
