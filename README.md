@@ -105,7 +105,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-3 | Gérer les utilisateurs                  | Must     | À faire  |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
-| US-8 | Historique des changements de statut    | Should   | Terminée |
+| US-8 | Historique des changements de statut   | Should   | Terminée  |
 
 ## Choix de conception
 
