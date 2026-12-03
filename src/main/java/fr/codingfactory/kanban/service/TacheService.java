@@ -2,11 +2,13 @@ package fr.codingfactory.kanban.service;
 
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
 import fr.codingfactory.kanban.model.ChangementStatut;
+import fr.codingfactory.kanban.model.Commentaire;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
+import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
 
 import org.springframework.data.domain.Page;
@@ -33,12 +35,15 @@ public class TacheService {
 
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
+    private final CommentaireRepository commentaireRepository;
     private final ChangementStatutRepository changementStatutRepository;
 
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
+                        CommentaireRepository commentaireRepository,
                         ChangementStatutRepository changementStatutRepository) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
+        this.commentaireRepository = commentaireRepository;
         this.changementStatutRepository = changementStatutRepository;
     }
 
@@ -105,6 +110,23 @@ public class TacheService {
 
     public Tache trouver(Long id) {
         return tacheRepository.findById(id).orElseThrow(() -> new TacheIntrouvableException(id));
+    }
+
+    /** US-6 : commentaire daté du jour ; tâche et auteur doivent exister, le texte est obligatoire. */
+    public Commentaire ajouterCommentaire(Long tacheId, Long auteurId, String texte) {
+        Tache tache = trouver(tacheId);
+        Utilisateur auteur = utilisateurService.trouver(auteurId);
+        Commentaire commentaire = new Commentaire(auteur, tache, LocalDate.now(), texte);
+        return commentaireRepository.save(commentaire);
+    }
+
+    /**
+     * Commentaires d'une tâche, du plus ancien au plus récent (US-6).
+     * Lève TacheIntrouvableException si la tâche n'existe pas.
+     */
+    public List<Commentaire> listerCommentaires(Long tacheId) {
+        trouver(tacheId);
+        return commentaireRepository.findByTacheIdOrderByDateAscIdAsc(tacheId);
     }
 
     /**
