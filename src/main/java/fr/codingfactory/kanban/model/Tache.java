@@ -1,6 +1,7 @@
 package fr.codingfactory.kanban.model;
 
 import fr.codingfactory.kanban.exception.TransitionInvalideException;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -13,11 +14,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -70,6 +74,9 @@ public class Tache implements Comparable<Tache> {
     @ManyToOne
     @JoinColumn(name = "projet_id")
     private Projet projet;               // peut être null
+
+    @OneToMany(mappedBy = "tache", cascade = CascadeType.ALL,orphanRemoval = true)
+    private List<ChangementStatut> historique = new ArrayList<>();
 
     /** Hibernate remplace ce HashSet par sa propre collection au chargement. */
     @ElementCollection(fetch = FetchType.EAGER)
@@ -125,6 +132,17 @@ public class Tache implements Comparable<Tache> {
             throw new IllegalArgumentException("Étiquette vide");
         }
         etiquettes.add(etiquette.trim().toLowerCase());
+    }
+
+    public void ajouterChangementStatut(ChangementStatut changement) {
+        if (changement == null) {
+            throw new IllegalArgumentException("Le changement de statut est obligatoire");
+        }
+        if (changement.getTache() != this) {
+            throw new IllegalArgumentException("Le changement de statut ne correspond pas à cette tâche");
+        }
+
+        historique.add(changement);
     }
 
     /** En retard : échéance dépassée et tâche non terminée. */

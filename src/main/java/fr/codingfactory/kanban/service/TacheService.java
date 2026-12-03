@@ -1,11 +1,15 @@
 package fr.codingfactory.kanban.service;
 
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
+import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
 import fr.codingfactory.kanban.model.Utilisateur;
+import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
+import jakarta.transaction.Transactional;
+
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -21,10 +25,12 @@ public class TacheService {
 
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
+    private final ChangementStatutRepository changementStatutRepository;
 
-    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService) {
+    public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService, ChangementStatutRepository changementStatutRepository) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
+        this.changementStatutRepository = changementStatutRepository;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -97,9 +103,20 @@ public class TacheService {
     }
 
     /** Peut lever TransitionInvalideException (règle du jour 1). Le save envoie l'UPDATE. */
+    @Transactional
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
+        Statut ancienStatut = t.getStatut();
+
         t.changerStatut(nouveau);
+
+        if (ancienStatut != nouveau) {
+            ChangementStatut changement =
+                new ChangementStatut(ancienStatut, nouveau, t);
+
+            t.ajouterChangementStatut(changement);
+        }
+
         return tacheRepository.save(t);
     }
 
@@ -125,5 +142,11 @@ public class TacheService {
     /** Les statistiques du jour 1, calculées avec des streams. */
     public Statistiques statistiques() {
         return new Statistiques(tacheRepository.findAll());
+    }
+
+    public List<ChangementStatut> historique(Long tacheId) {
+        trouver(tacheId);
+        return changementStatutRepository
+            .findByTacheIdOrderByDateChangementAsc(tacheId);
     }
 }
