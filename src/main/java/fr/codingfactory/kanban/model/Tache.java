@@ -84,6 +84,13 @@ public class Tache implements Comparable<Tache> {
     @Column(name = "etiquette", nullable = false)
     private Set<String> etiquettes = new HashSet<>();
 
+    /**
+     * Le lien est défini par le champ tache dans Commentaire.
+     * Supprimer une tâche supprime aussi ses commentaires.
+     */
+    @OneToMany(mappedBy = "tache", cascade = CascadeType.REMOVE)
+    private List<Commentaire> commentaires = new ArrayList<>();
+
     /** Constructeur sans argument exigé par JPA. */
     protected Tache() {
     }

@@ -81,6 +81,7 @@ public class DemoKanban implements CommandLineRunner {
 
         demoRecherche();
         demoProjets();
+        demoCommentaires();
         demoHistorique();
         demoPagination();
         utilisateurService.trouverParEmail("alice@kanban.fr").ifPresent(this::demoLimiteEnCours);
@@ -133,6 +134,31 @@ public class DemoKanban implements CommandLineRunner {
                 tacheService.supprimer(tache.getId());
             }
         }
+    }
+
+    /** US-6 : ajouter et lister les commentaires, puis vérifier leur suppression avec la tâche. */
+    private void demoCommentaires() {
+        utilisateurService.trouverParEmail("alice@kanban.fr").ifPresent(alice -> {
+            System.out.println("\n--- Commentaires d'une tâche ---");
+            Tache temporaire = tacheService.creer("Démonstration des commentaires",
+                    null, Priorite.BASSE, null);
+            tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(),
+                    "La tâche est prête à être relue.");
+
+            tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(),
+                    "Relue : on peut la passer en TERMINEE.");
+            tacheService.listerCommentaires(temporaire.getId()).forEach(System.out::println);
+
+            try {
+                tacheService.ajouterCommentaire(temporaire.getId(), alice.getId(), "   ");
+            } catch (IllegalArgumentException e) {
+                System.out.println("Refusé : " + e.getMessage());
+            }
+
+            // La suppression de la tâche entraîne celle de son commentaire.
+            tacheService.supprimer(temporaire.getId());
+            System.out.println("Tâche temporaire supprimée.");
+        });
     }
 
     /** US-2 : modifier, supprimer, et refuser une tâche inconnue. */
