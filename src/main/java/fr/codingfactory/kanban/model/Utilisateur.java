@@ -2,9 +2,17 @@ package fr.codingfactory.kanban.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Un utilisateur, enregistré dans la table UTILISATEUR.
@@ -14,29 +22,45 @@ import jakarta.persistence.Id;
 @Entity
 public class Utilisateur {
 
+    private static final Pattern EMAIL_VALIDE =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String nom;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 254)
     private String email;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private Role role = Role.MEMBRE;
 
     /** Constructeur sans argument exigé par JPA. */
     protected Utilisateur() {
     }
 
     public Utilisateur(String nom, String email) {
-        if (nom == null || nom.isBlank()) {
+        this(nom, email, Role.MEMBRE);
+    }
+
+    public Utilisateur(String nom, String email, Role role) {
+        if (nom == null || nom.trim().isEmpty()) {
             throw new IllegalArgumentException("Le nom est obligatoire");
         }
-        if (email == null || !email.contains("@")) {
-            throw new IllegalArgumentException("Email invalide : " + email);
+        if (email == null || !EMAIL_VALIDE.matcher(email.trim()).matches()) {
+            throw new IllegalArgumentException("Email invalide");
         }
-        this.nom = nom;
-        this.email = email;
+        if (role == null) {
+            throw new IllegalArgumentException("Le rôle est obligatoire");
+        }
+        this.nom = nom.trim();
+        this.email = email.trim().toLowerCase(Locale.ROOT);
+        this.role = role;
     }
 
     public Long getId() {
@@ -49,6 +73,18 @@ public class Utilisateur {
 
     public String getEmail() {
         return email;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public boolean estAdministrateur() {
+        return role == Role.ADMIN;
+    }
+
+    public void promouvoirAdministrateur() {
+        this.role = Role.ADMIN;
     }
 
     /**

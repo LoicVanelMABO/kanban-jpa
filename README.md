@@ -16,10 +16,10 @@ Projet Coding Factory · Programmation avancée Java.
 
 Les rôles de Product Owner (PO) et de Scrum Master (SM) changent chaque jour :
 
-| Rôle | Mardi | Mercredi | Jeudi | Vendredi |
-|------|-------|----------|-------|----------|
-| PO   | Loïc  | Charbel  | Loïc  |          |
-| SM   | Loïc  | Charbel  | Loïc  |          |
+| Rôle | Mardi | Mercredi | Jeudi   | Vendredi |
+|------|-------|----------|---------|----------|
+| PO   | Loïc  | Charbel  | Sabine  |          |
+| SM   | Loïc  | Charbel  | Dandara |          |
 
 Mardi, le projet n'avait pas encore commencé : Loïc a animé les exercices du jour.
 
@@ -69,6 +69,8 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
     4. Rechercher des tâches
     5. Historique d'une tâche
     6. Trier et paginer les tâches
+    7. Lister les utilisateurs
+    8. Créer un utilisateur
     0. Quitter
 
 - Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
@@ -80,6 +82,9 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
   (ASC) ou décroissant (DESC).
 - Une erreur métier (transition interdite, tâche inconnue) ou une saisie
   invalide affiche un message, et le menu continue.
+- Avant le menu, une session administrateur est demandée par email. Alice est
+  l'administrateur de démonstration. Les actions 6 et 7 vérifient aussi le
+  rôle dans `UtilisateurService`; un membre ne peut pas les contourner.
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
   ou modifié est retrouvé au lancement suivant.
 - Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
@@ -180,7 +185,7 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 |------|-----------------------------------------|----------|----------|
 | US-1 | Données conservées à l'arrêt            | Must     | Terminée |
 | US-2 | Gérer les tâches                        | Must     | Terminée |
-| US-3 | Gérer les utilisateurs                  | Must     | À faire  |
+| US-3 | Gérer les utilisateurs                  | Must     | Terminée |
 | US-4 | Rechercher des tâches                   | Must     | Terminée |
 | US-5 | Organiser les tâches en projets         | Must     | Terminée |
 | US-7 | Piloter le Kanban depuis un menu console | Should  | Terminée |

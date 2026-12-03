@@ -5,7 +5,9 @@ import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Statut;
 import fr.codingfactory.kanban.model.Tache;
+import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.service.TacheService;
+import fr.codingfactory.kanban.service.UtilisateurService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -33,11 +35,15 @@ public class MenuConsole implements CommandLineRunner {
     private static final DateTimeFormatter DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     private final TacheService tacheService;
+    private final UtilisateurService utilisateurService;
     private final ConfigurableApplicationContext contexte;
     private Scanner scanner;
+    private Utilisateur utilisateurCourant;
 
-    public MenuConsole(TacheService tacheService, ConfigurableApplicationContext contexte) {
+    public MenuConsole(TacheService tacheService, UtilisateurService utilisateurService,
+                       ConfigurableApplicationContext contexte) {
         this.tacheService = tacheService;
+        this.utilisateurService = utilisateurService;
         this.contexte = contexte;
     }
 
@@ -45,11 +51,28 @@ public class MenuConsole implements CommandLineRunner {
     public void run(String... args) {
         scanner = new Scanner(System.in);
         try {
-            boucle();
+            if (authentifierAdministrateur()) {
+                boucle();
+            } else {
+                System.out.println("Accès refusé : aucune session administrateur.");
+            }
         } catch (FinDeSaisie e) {
             System.out.println();
         }
         quitter();
+    }
+
+    private boolean authentifierAdministrateur() {
+        while (true) {
+            String email = lire("Email administrateur : ");
+            Utilisateur utilisateur = utilisateurService.trouverParEmail(email).orElse(null);
+            if (utilisateur != null && utilisateur.estAdministrateur()) {
+                utilisateurCourant = utilisateur;
+                System.out.println("Connecté : " + utilisateur);
+                return true;
+            }
+            System.out.println("Accès refusé : cet utilisateur n'est pas administrateur.");
+        }
     }
 
     private void boucle() {
@@ -63,6 +86,8 @@ public class MenuConsole implements CommandLineRunner {
                     4. Rechercher des tâches
                     5. Historique d'une tâche
                     6. Trier et paginer les tâches
+                    7. Lister les utilisateurs
+                    8. Créer un utilisateur
                     0. Quitter""");
             String choix = lire("Votre choix : ");
             try {
@@ -73,8 +98,10 @@ public class MenuConsole implements CommandLineRunner {
                     case "4" -> rechercher();
                     case "5" -> historique(lireId("Numéro de la tâche : "));
                     case "6" -> listerPagine();
+                    case "7" -> listerUtilisateurs();
+                    case "8" -> creerUtilisateur();
                     case "0" -> { return; }
-                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 6.");
+                    default -> System.out.println("Choix inconnu : tapez un numéro de 0 à 8.");
                 }
             } catch (KanbanException e) {
                 System.out.println("Refusé : " + e.getMessage());
@@ -221,6 +248,22 @@ public class MenuConsole implements CommandLineRunner {
         Priorite priorite = choisir("Priorité", Priorite.values(), null);
         String etiquette = lireFacultatif("Étiquette : ");
         afficher(tacheService.rechercher(statut, priorite, null, mot, etiquette));
+    }
+
+    private void listerUtilisateurs() {
+        List<Utilisateur> utilisateurs = utilisateurService.lister(utilisateurCourant);
+        if (utilisateurs.isEmpty()) {
+            System.out.println("Aucun utilisateur.");
+        } else {
+            utilisateurs.forEach(utilisateur ->
+                    System.out.println("#" + utilisateur.getId() + " " + utilisateur));
+        }
+    }
+
+    private void creerUtilisateur() {
+        String nom = lire("Nom : ");
+        String email = lire("Email : ");
+        System.out.println("Créé : " + utilisateurService.creer(utilisateurCourant, nom, email));
     }
 
     private void quitter() {
