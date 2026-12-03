@@ -1,6 +1,6 @@
 package fr.codingfactory.kanban.service;
 
-import fr.codingfactory.kanban.exception.AccesStatistiquesException;
+import fr.codingfactory.kanban.exception.LimiteTachesEnCoursException;
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
 import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Commentaire;
@@ -13,6 +13,7 @@ import fr.codingfactory.kanban.repository.CommentaireRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
 import fr.codingfactory.kanban.repository.projection.StatistiqueUtilisateur;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -39,14 +40,26 @@ public class TacheService {
     private final UtilisateurService utilisateurService;
     private final CommentaireRepository commentaireRepository;
     private final ChangementStatutRepository changementStatutRepository;
+    private final int limiteTachesEnCours;
 
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
                         CommentaireRepository commentaireRepository,
-                        ChangementStatutRepository changementStatutRepository) {
+                        ChangementStatutRepository changementStatutRepository,
+                        @Value("${kanban.limite-taches-en-cours}") int limiteTachesEnCours) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
         this.commentaireRepository = commentaireRepository;
         this.changementStatutRepository = changementStatutRepository;
+        if (limiteTachesEnCours < 1) {
+            throw new IllegalStateException("kanban.limite-taches-en-cours doit valoir au moins 1"
+                    + " (valeur lue : " + limiteTachesEnCours + ")");
+        }
+        this.limiteTachesEnCours = limiteTachesEnCours;
+    }
+
+    /** US-10 : nombre maximal de tâches EN_COURS par personne (application.properties). */
+    public int getLimiteTachesEnCours() {
+        return limiteTachesEnCours;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -196,6 +209,10 @@ public class TacheService {
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
         Statut ancienStatut = t.getStatut();
+        if (nouveau == Statut.EN_COURS && ancienStatut != Statut.EN_COURS
+                && t.getAssigne() != null) {
+            verifierPlaceEnCours(t.getAssigne());
+        }
         t.changerStatut(nouveau);
         if (ancienStatut != nouveau) {
             t.ajouterChangementStatut(new ChangementStatut(ancienStatut, nouveau, t));
@@ -206,8 +223,23 @@ public class TacheService {
     public Tache assigner(Long id, Long utilisateurId) {
         Tache t = trouver(id);
         Utilisateur u = utilisateurService.trouver(utilisateurId);
+        if (t.getStatut() == Statut.EN_COURS && !u.equals(t.getAssigne())) {
+            verifierPlaceEnCours(u);
+        }
         t.assigner(u);
         return tacheRepository.save(t);
+    }
+
+    /**
+     * US-10 : refuse une tâche EN_COURS de plus si l'utilisateur a déjà atteint la limite.
+     * Le compte est fait en base par une requête dérivée (countByAssigneIdAndStatut).
+     */
+    private void verifierPlaceEnCours(Utilisateur utilisateur) {
+        long nombreEnCours = tacheRepository.countByAssigneIdAndStatut(
+                utilisateur.getId(), Statut.EN_COURS);
+        if (nombreEnCours >= limiteTachesEnCours) {
+            throw new LimiteTachesEnCoursException(utilisateur.getNom(), limiteTachesEnCours);
+        }
     }
 
     /** Lève TacheIntrouvableException si la tâche n'existe pas. */
@@ -222,12 +254,11 @@ public class TacheService {
         return tacheRepository.count();
     }
 
-    /** Statistiques agrégées en base, réservées au chef de projet et à l'administrateur. */
-    public List<StatistiqueUtilisateur> statistiquesParUtilisateur(Utilisateur demandeur) {
-        if (demandeur == null
-                || (!demandeur.estAdministrateur() && !demandeur.estChefDeProjet())) {
-            throw new AccesStatistiquesException();
-        }
+    /**
+     * US-9 : par personne, nombre de tâches non terminées (charge) et, parmi elles,
+     * celles dont l'échéance est passée. Calculé en base (group by, count) en une requête.
+     */
+    public List<StatistiqueUtilisateur> statistiquesParUtilisateur() {
         return tacheRepository.statistiquesParUtilisateur(LocalDate.now(), Statut.TERMINEE);
     }
 

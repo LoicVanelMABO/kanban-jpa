@@ -22,6 +22,8 @@ public interface TacheRepository extends JpaRepository<Tache, Long> {
 
     long countByStatut(Statut statut);
 
+    long countByAssigneIdAndStatut(Long utilisateurId, Statut statut);
+
     List<Tache> findByProjetId(Long projetId);
 
     @Query("""

@@ -89,10 +89,6 @@ public class Utilisateur {
         return role == Role.ADMIN;
     }
 
-    public boolean estChefDeProjet() {
-        return role == Role.CHEF_DE_PROJET;
-    }
-
     public void promouvoirAdministrateur() {
         this.role = Role.ADMIN;
     }

@@ -38,6 +38,12 @@ suivants, elles sont relues depuis la base :
 
 Pour repartir d'une base neuve : arrêter l'application et supprimer le dossier `data/`.
 
+Une personne a au plus 3 tâches EN_COURS (US-10). La limite se règle dans
+`application.properties` (`kanban.limite-taches-en-cours`, au moins 1) ou au
+lancement :
+
+    mvn spring-boot:run -Dspring-boot.run.arguments=--kanban.limite-taches-en-cours=5
+
 ### Avec PostgreSQL (profil `postgres`, Docker)
 
 Par défaut, l'application utilise H2. Le profil `postgres` la fait tourner sur
@@ -70,6 +76,8 @@ Après la démonstration, un menu permet de piloter le Kanban au clavier :
     5. Historique d'une tâche
     6. Trier et paginer les tâches
     7. Se connecter
+    --- Pilotage ---
+    10. Charge et tâches en retard par personne
     0. Quitter
 
 Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
@@ -82,6 +90,8 @@ Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
     --- Administration ---
     8. Lister les utilisateurs
     9. Créer un utilisateur
+    --- Pilotage ---
+    10. Charge et tâches en retard par personne
     0. Quitter
 
 - Les choix (priorité, statut) se font par numéro ; **Entrée** garde la valeur
@@ -93,14 +103,16 @@ Connecté comme administrateur (Alice, `alice@kanban.fr`, dans la démo) :
   (ASC) ou décroissant (DESC).
 - Une erreur métier (transition interdite, tâche inconnue) ou une saisie
   invalide affiche un message, et le menu continue.
-- Les choix 1 à 6 sont ouverts à tous, sans connexion. Le choix **7** connecte
+- Les choix 1 à 6 et 10 sont ouverts à tous, sans connexion. Le choix **7** connecte
   par email (**Entrée** annule) ou déconnecte. Un administrateur voit en plus la
-  section Administration (US-3) : lister les utilisateurs, créer un membre ou
-  un chef de projet. `UtilisateurService` vérifie le rôle : taper 8, 9 ou 10
-  sans être administrateur est refusé.
-- Un chef de projet connecté (ainsi qu'un administrateur) voit l'option **11**
-  dans la section Pilotage : les tâches actives assignées et leur nombre de
-  tâches en retard, regroupés par personne directement en JPQL.
+  section Administration (US-3) : lister les utilisateurs et en créer.
+  `UtilisateurService` vérifie aussi le rôle : taper 8 ou 9 sans être
+  administrateur est refusé.
+- Le choix **10** (US-9) affiche, pour chaque personne, ses tâches non terminées
+  et combien sont en retard (échéance passée), calculés par la base :
+
+      #1 Alice : 1 tâche(s) non terminée(s), 0 en retard
+      #2 Bob : 2 tâche(s) non terminée(s), 1 en retard
 - **0** arrête l'application (y compris la console H2). Tout ce qui a été créé
   ou modifié est retrouvé au lancement suivant.
 - Le SQL affiché par Hibernate (`show-sql`) s'intercale entre les lignes du
@@ -159,7 +171,7 @@ Requêtes utiles : `SELECT * FROM TACHE`, `SELECT * FROM TACHE_ETIQUETTES`,
     config/       DemoKanban (scénario de démonstration, exécuté au démarrage), MenuConsole (menu)
     service/      TacheService, UtilisateurService, ProjetService (règles métier), Statistiques (streams)
     repository/   TacheRepository, UtilisateurRepository, ProjetRepository, ChangementStatutRepository,
-                  CommentaireRepository
+                  CommentaireRepository ; projection/StatistiqueUtilisateur (record, US-9)
     model/        Tache, Utilisateur, Projet, ChangementStatut, Commentaire (entités), Statut, Priorite (enums)
     exception/    exceptions métier (KanbanException et ses sous-classes)
 
@@ -222,6 +234,8 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
 | US-6 | Commenter une tâche                     | Should   | Terminée |
 | US-7 | Piloter le Kanban depuis un menu console | Should   | Terminée |
 | US-8 | Historique des changements de statut    | Should   | Terminée |
+| US-9 | Statistiques calculées par la base      | Should   | Terminée |
+| US-10 | Limiter les tâches en cours par personne | Could  | Terminée |
 | US-11 | Trier et paginer les listes            | Could    | Terminée |
 | US-12 | PostgreSQL lancée avec Docker          | Could    | Terminée |
 
@@ -288,6 +302,33 @@ id (PK)        <─────────── tache_id (FK, obligatoire)
   ses commentaires. Pas de `ALL` : un commentaire est enregistré par son propre
   repository, pas par le `save` de la tâche ; la liste n'a donc pas de getter
   et n'est jamais lue (elle est LAZY).
+- **Statistiques calculées par la base (US-9)** : `TacheRepository.statistiquesParUtilisateur`
+  est une seule requête JPQL. `join t.assigne` garde les tâches assignées,
+  `group by` regroupe par personne, `count(t.id)` donne la charge (tâches non
+  terminées) et `count(case when t.echeance < :aujourdhui then t.id end)` les
+  retards : `count` ignore les `null`, donc une tâche sans échéance ou à l'heure
+  ne compte pas. La date du jour est passée en paramètre, pour un résultat
+  identique sur H2 et PostgreSQL. Les statistiques du jour 1 (`Statistiques`)
+  chargent toutes les tâches puis comptent en Java ; ici, seules les lignes
+  agrégées sortent de la base.
+- **Projection dans un record** : `select new …StatistiqueUtilisateur(…)` construit
+  directement le record `StatistiqueUtilisateur` (id, nom, charge, retards) :
+  pas d'entité chargée, pas de `Object[]` à décoder. La « charge » de la story
+  est le nombre de tâches non terminées (À faire, En cours, En revue).
+- **Pas de rôle chef de projet** : la story est écrite « en tant que chef de
+  projet » (une persona) et ne demande aucun droit ; le choix 10 est donc ouvert
+  à tous (voir US-14 dans « Non fait »).
+- **Limite de tâches en cours (US-10)** : la limite vient de `application.properties`
+  (`@Value` dans `TacheService`) et est comptée en base par la requête dérivée
+  `countByAssigneIdAndStatut`. Elle est vérifiée dans le service à deux moments :
+  quand une tâche assignée passe EN_COURS (`changerStatut`) et quand on assigne
+  une tâche déjà EN_COURS à quelqu'un d'autre (`assigner`). Un dépassement lève
+  `LimiteTachesEnCoursException`, affichée par le menu. Une valeur inférieure à 1
+  empêche le démarrage, avec un message qui nomme la propriété.
+- **Limite connue (US-10)** : le compte puis l'enregistrement ne sont pas
+  atomiques ; deux démarrages exactement simultanés pour la même personne
+  pourraient dépasser la limite. Ça n'arrive pas avec un seul menu console ; il
+  faudrait sinon un verrou en base.
 - **Tri dynamique (US-11)** : `TacheService.listerTrie` utilise `Sort` de
   Spring Data et la méthode `findAll(Sort)` héritée de `JpaRepository`.
   Le tri est directement effectué en base de données (`ORDER BY`), sans
