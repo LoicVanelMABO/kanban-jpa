@@ -12,9 +12,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
+/**
+ * Un changement de statut d'une tâche (US-8), enregistré dans la table CHANGEMENT_STATUT.
+ */
 @Entity
 public class ChangementStatut {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,13 +42,13 @@ public class ChangementStatut {
     }
 
     public ChangementStatut(Statut ancienStatut, Statut nouveauStatut, Tache tache) {
-        if(ancienStatut == null){
+        if (ancienStatut == null) {
             throw new IllegalArgumentException("L'ancien statut ne peut pas être null");
         }
-        if(nouveauStatut == null){
+        if (nouveauStatut == null) {
             throw new IllegalArgumentException("Le nouveau statut ne peut pas être null");
         }
-        if(tache == null){
+        if (tache == null) {
             throw new IllegalArgumentException("La tâche ne peut pas être null");
         }
 
@@ -55,7 +58,7 @@ public class ChangementStatut {
         this.dateChangement = LocalDateTime.now();
     }
 
-    // ---------- Getters et Setters ----------
+    // ---------- Getters (pas de setter : un changement passé ne se modifie pas) ----------
     public Long getId() { return id; }
     public Statut getAncienStatut() { return ancienStatut; }
     public Statut getNouveauStatut() { return nouveauStatut;}
@@ -76,8 +79,8 @@ public class ChangementStatut {
 
     @Override
     public String toString() {
-        return "[" + dateChangement + "] Tâche #" 
-            + tache.getId() + " : " 
+        return "[" + dateChangement + "] Tâche #"
+            + tache.getId() + " : "
             + ancienStatut + " -> " + nouveauStatut;
     }
 }
