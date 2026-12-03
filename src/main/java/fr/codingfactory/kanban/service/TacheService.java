@@ -1,5 +1,6 @@
 package fr.codingfactory.kanban.service;
 
+import fr.codingfactory.kanban.exception.LimiteTachesEnCoursException;
 import fr.codingfactory.kanban.exception.TacheIntrouvableException;
 import fr.codingfactory.kanban.model.ChangementStatut;
 import fr.codingfactory.kanban.model.Priorite;
@@ -9,6 +10,7 @@ import fr.codingfactory.kanban.model.Utilisateur;
 import fr.codingfactory.kanban.repository.ChangementStatutRepository;
 import fr.codingfactory.kanban.repository.TacheRepository;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -34,12 +36,15 @@ public class TacheService {
     private final TacheRepository tacheRepository;
     private final UtilisateurService utilisateurService;
     private final ChangementStatutRepository changementStatutRepository;
+    private final int limiteTachesEnCours;
 
     public TacheService(TacheRepository tacheRepository, UtilisateurService utilisateurService,
-                        ChangementStatutRepository changementStatutRepository) {
+                        ChangementStatutRepository changementStatutRepository,
+                        @Value("${kanban.limite-taches-en-cours}") int limiteTachesEnCours) {
         this.tacheRepository = tacheRepository;
         this.utilisateurService = utilisateurService;
         this.changementStatutRepository = changementStatutRepository;
+        this.limiteTachesEnCours = limiteTachesEnCours;
     }
 
     /** Toutes les tâches, dans l'ordre naturel (priorité puis échéance). */
@@ -172,6 +177,10 @@ public class TacheService {
     public Tache changerStatut(Long id, Statut nouveau) {
         Tache t = trouver(id);
         Statut ancienStatut = t.getStatut();
+        if (nouveau == Statut.EN_COURS && ancienStatut != Statut.EN_COURS
+                && t.getAssigne() != null) {
+            verifierPlaceEnCours(t.getAssigne());
+        }
         t.changerStatut(nouveau);
         if (ancienStatut != nouveau) {
             t.ajouterChangementStatut(new ChangementStatut(ancienStatut, nouveau, t));
@@ -182,8 +191,19 @@ public class TacheService {
     public Tache assigner(Long id, Long utilisateurId) {
         Tache t = trouver(id);
         Utilisateur u = utilisateurService.trouver(utilisateurId);
+        if (t.getStatut() == Statut.EN_COURS && !u.equals(t.getAssigne())) {
+            verifierPlaceEnCours(u);
+        }
         t.assigner(u);
         return tacheRepository.save(t);
+    }
+
+    private void verifierPlaceEnCours(Utilisateur utilisateur) {
+        long nombreEnCours = tacheRepository.countByAssigneIdAndStatut(
+                utilisateur.getId(), Statut.EN_COURS);
+        if (nombreEnCours >= limiteTachesEnCours) {
+            throw new LimiteTachesEnCoursException(utilisateur.getNom(), limiteTachesEnCours);
+        }
     }
 
     /** Lève TacheIntrouvableException si la tâche n'existe pas. */

@@ -1,6 +1,7 @@
 package fr.codingfactory.kanban.config;
 
 import fr.codingfactory.kanban.exception.KanbanException;
+import fr.codingfactory.kanban.exception.LimiteTachesEnCoursException;
 import fr.codingfactory.kanban.model.Priorite;
 import fr.codingfactory.kanban.model.Projet;
 import fr.codingfactory.kanban.model.Statut;
@@ -10,6 +11,7 @@ import fr.codingfactory.kanban.service.ProjetService;
 import fr.codingfactory.kanban.service.Statistiques;
 import fr.codingfactory.kanban.service.TacheService;
 import fr.codingfactory.kanban.service.UtilisateurService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.Page;
@@ -17,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,12 +35,15 @@ public class DemoKanban implements CommandLineRunner {
     private final TacheService tacheService;
     private final UtilisateurService utilisateurService;
     private final ProjetService projetService;
+    private final int limiteTachesEnCours;
 
     public DemoKanban(TacheService tacheService, UtilisateurService utilisateurService,
-                      ProjetService projetService) {
+                      ProjetService projetService,
+                      @Value("${kanban.limite-taches-en-cours}") int limiteTachesEnCours) {
         this.tacheService = tacheService;
         this.utilisateurService = utilisateurService;
         this.projetService = projetService;
+        this.limiteTachesEnCours = limiteTachesEnCours;
     }
 
     @Override
@@ -77,7 +83,56 @@ public class DemoKanban implements CommandLineRunner {
         demoProjets();
         demoHistorique();
         demoPagination();
+        utilisateurService.trouverParEmail("alice@kanban.fr").ifPresent(this::demoLimiteEnCours);
         System.out.println();
+    }
+
+    /** US-10 : atteindre la limite, vérifier les deux refus, puis libérer une place. */
+    private void demoLimiteEnCours(Utilisateur utilisateur) {
+        long dejaEnCours = tacheService.assigneesA(utilisateur.getId()).stream()
+                .filter(tache -> tache.getStatut() == Statut.EN_COURS)
+                .count();
+        if (dejaEnCours >= limiteTachesEnCours) {
+            return;
+        }
+
+        System.out.println("\n--- Limite de tâches en cours par personne ---");
+        List<Tache> temporaires = new ArrayList<>();
+        try {
+            for (long nombre = dejaEnCours; nombre < limiteTachesEnCours; nombre++) {
+                Tache tache = tacheService.creer("Brouillon US-10", null, Priorite.BASSE, null);
+                temporaires.add(tache);
+                tacheService.assigner(tache.getId(), utilisateur.getId());
+                tacheService.changerStatut(tache.getId(), Statut.EN_COURS);
+            }
+            System.out.println(utilisateur.getNom() + " a " + limiteTachesEnCours + " tâche(s) en cours.");
+
+            Tache suivante = tacheService.creer("Démarrage US-10", null, Priorite.BASSE, null);
+            temporaires.add(suivante);
+            tacheService.assigner(suivante.getId(), utilisateur.getId());
+            try {
+                tacheService.changerStatut(suivante.getId(), Statut.EN_COURS);
+            } catch (LimiteTachesEnCoursException e) {
+                System.out.println("Démarrage refusé : " + e.getMessage());
+            }
+
+            Tache aAttribuer = tacheService.creer("Attribution US-10", null, Priorite.BASSE, null);
+            temporaires.add(aAttribuer);
+            tacheService.changerStatut(aAttribuer.getId(), Statut.EN_COURS);
+            try {
+                tacheService.assigner(aAttribuer.getId(), utilisateur.getId());
+            } catch (LimiteTachesEnCoursException e) {
+                System.out.println("Attribution refusée : " + e.getMessage());
+            }
+
+            tacheService.changerStatut(temporaires.get(0).getId(), Statut.EN_REVUE);
+            tacheService.changerStatut(suivante.getId(), Statut.EN_COURS);
+            System.out.println("Démarrage accepté après avoir libéré une place.");
+        } finally {
+            for (Tache tache : temporaires) {
+                tacheService.supprimer(tache.getId());
+            }
+        }
     }
 
     /** US-2 : modifier, supprimer, et refuser une tâche inconnue. */
